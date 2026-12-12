@@ -3,6 +3,109 @@
 All measured numbers refer to the environment recorded in
 [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md). Hardware-only claims are marked.
 
+## Unreleased — ship phần mềm nặng sang chip khác (2026-12-11)
+
+### Added
+
+- **`ship --arch` mang được thư viện Python native sang chip khác, không giả lập** (`src/shipwheel.c`).
+  Gói pip có mã máy (numpy, scikit-learn, torch, tensorflow, onnxruntime…) không còn làm hỏng biến thể
+  chip kia: `ship` đọc `*.dist-info/RECORD` để biết gói nào chứa ELF, không chép các file đó, mà dùng chính
+  `pip` của container (`--platform --only-binary --target`) tải **wheel chính chủ cùng phiên bản** cho chip
+  đích rồi đặt vào `site-packages` của biến thể ấy. Tag nền tảng lấy theo libc của base đích
+  (`manylinux_2_17…2_N` theo `GLIBC_2.N` thật trong `libc.so.6`, hoặc `musllinux_1_1/1_2`); nhãn local như
+  `+cpu` bị bỏ (PyPI không có). Gói không có wheel cho chip đích → biến thể đó bị bỏ, kèm lý do rõ ràng.
+  Đã thử: numpy + PyYAML x86_64 → wheel AArch64, 22/22 file `.so` là AArch64, gói thuần (`six`) không đụng.
+- **Thư mục app nhiều chip**: một ELF của chip khác được bỏ qua (không làm hỏng biến thể) nếu cùng thư mục
+  có sẵn ELF cho chip đích (vd `primes-x86_64` + `primes-aarch64` build bằng `GOARCH=`). Mỗi biến thể chỉ
+  giữ binary của chip mình. Một binary chỉ có cho một chip vẫn bị từ chối như trước.
+- **`TEST_HEAVY/`**: 8 bài nặng chạy hai chiều (scikit-learn, PyTorch, TensorFlow, ONNX Runtime, Node.js,
+  Go 2 chip, Go 1 chip (phủ định), Java). Mỗi bài kiểm kết quả trên máy B bằng chính model/binary đã ship,
+  `uname -m` trong container và **đếm mọi ELF trong rootfs phải 100 % là chip của B**. Kèm số đo RAM đỉnh,
+  thời gian, kích thước bundle, RSS của runtime và probe cô lập.
+
+- **Bản macOS: `mac/minicontainer-mac`.** macOS không có namespace/cgroup/seccomp nên không chạy container
+  Linux trực tiếp được. Wrapper tạo một máy ảo Ubuntu nhỏ bằng Lima (Virtualization.framework: aarch64 trên
+  Apple Silicon, cùng chip với TV Box), build minicontainer từ chính repo trong máy ảo và chuyển mọi lệnh vào
+  đó (`setup`, `update`, `heavy`, `vm-*`). File `-o` (ship/save/export) đi qua `/tmp/lima` rồi được đặt về đúng
+  đường dẫn trên Mac; archive nằm ngoài home được chép vào trước khi `--unpack`/`load`. Chạy được với bash 3.2
+  của macOS. Đã kiểm luồng tham số bằng `limactl` giả trên Linux; **chưa chạy trên Mac thật**.
+- `TEST_HEAVY/heavy.sh`: biến `RESULTS` để ghi kết quả ra ngoài repo (bản Mac dùng, vì home chỉ đọc trong máy ảo).
+
+### Fixed
+
+- **Mọi lệnh phụ bị giết sau 30 giây** (`run_wait`/`run_capture` đặt `alarm(30)` cho tất cả). Đây là
+  nguyên nhân thật của 3 lỗi trên Mac: `ship` PyTorch/TensorFlow có `tar -czf` vài GB bị giết giữa
+  chừng → bundle cụt (751/535 MiB), `ship --inspect` không đọc được (`runs on` rỗng); `pull`
+  `eclipse-temurin:21-jdk` có curl tải layer JDK qua Wi-Fi quá 30 s → `HTTP 0`, kể cả khi đã tải tiếp.
+  Trên TV Box (eMMC chậm) bundle lớn cũng sẽ dính. Nay lệnh xử lý dữ liệu (`tar cp rm mv gzip zstd xz
+  sha256sum curl du find cmp unsquashfs mksquashfs`) chạy tới khi xong; lệnh ngắn khác (ip, iptables…)
+  vẫn giữ mốc 30 s. curl có thêm `--speed-limit 1024 --speed-time 60` (đứng im 1 phút thì tải tiếp).
+- **`ship` ghi bundle ra `<file>.part` rồi mới đổi tên**: hỏng giữa chừng không còn để lại file cụt
+  trông như xong.
+- **`ship` lấy nhầm torch bản CUDA**: nhãn `+cpu` bị bỏ nên pip lấy `torch==2.15.0` của PyPI (bản
+  x86_64 là CUDA, ~900 MB, không import được khi thiếu gói nvidia-*). Nay giữ nguyên `2.15.0+cpu` và
+  hỏi thêm `https://download.pytorch.org/whl/<nhãn>` cho nhãn kiểu PyTorch (`cpu`, `cuNNN`, `rocm…`,
+  `xpu`); nhãn khác để cho `pip.conf` của container.
+- **`pull` bỏ cuộc sau một lần đứt mạng** (TEST_HEAVY trên Mac: layer JDK của `eclipse-temurin:21-jdk`,
+  `download failed (HTTP 0)`). Trước đây đứt một lần là xoá phần đã tải, thử lại từ đầu một lần rồi thôi.
+  Nay tải tiếp từ chỗ đứt (`curl -C -`), tối đa 4 lần, nghỉ 2/4/6 s; lỗi HTTP thật (4xx trừ 429) dừng ngay.
+- **`build`: `RUN` không thấy `ENV` của image FROM** (lần chạy thật đầu tiên trên Mac: `golang:1.23-alpine`
+  → `go: not found`). Docker cho `RUN` thừa hưởng env của base (`PATH=/usr/local/go/bin:…`, `JAVA_HOME`…);
+  nay `build` nạp `images/<FROM>/env` khi gặp `FROM`, và image build ra giữ luôn các biến đó.
+- **`exec` chạy với env của host**, không phải của container: `exec … java` trong image temurin không thấy
+  `java`. Nay `exec` lấy env từ tiến trình đầu của container (như `docker exec`), giữ biến prompt của `shell`.
+- **`ship` không mang env**: container unpack ở máy không có image gốc mất `PATH`/`JAVA_HOME`. Nay env đi
+  trong bundle (`v-<arch>/env`), `unpack` đặt vào state, `start` áp dụng; `rm` xoá file đó.
+- `build`: `ENV` khai lại cùng khoá với giá trị dài hơn ghi tràn vùng nhớ cấp bằng `strdup` (heap overflow).
+- **Container của image tự build không ship được sang chip khác.** `ship` hỏi registry tên image cục bộ
+  (`heavy-01-1`). Image do `build` tạo có `base=<FROM>` trong meta; nay `ship` đóng gói so với image FROM đó
+  (tối đa 4 tầng), nên file mà Dockerfile thêm vào (`pip install`, `COPY app/`) đi theo trong delta và
+  FROM của chip kia được tải như thường.
+- **Thư mục mới trong delta bị chép 2 lần**, và ELF của nó lọt qua kiểm tra CPU: `portable_copy` chép cả
+  nội dung thư mục, trong khi từng file con vốn đã có trong danh sách. Nay chỉ tạo thư mục (giữ quyền,
+  chủ sở hữu), các file con đi qua kiểm tra như mọi file khác.
+- Thông báo "has no … variant" in sai thứ tự tham số (`'aarch64' has no alpine-3.19 variant`).
+
+## Unreleased — dễ dùng hơn (2026-12-09)
+
+Không đổi flag hay hành vi cũ của `run`; chỉ thêm thông báo và đường tắt.
+
+### Changed
+
+- **Gõ sai lệnh được gợi ý lệnh đúng.** `minicontainer sotp app` → `unknown command 'sotp'` +
+  `did you mean: minicontainer stop [--timeout N] <id>...` (trước đây rơi xuống `run` và báo
+  `--rootfs must contain /bin/sh`). Lệnh đúng nhưng thiếu tham số (`inspect`, `start`, `exec`,
+  `service`, `oci-run`, …) in đúng cú pháp của lệnh đó. Dạng cũ `minicontainer --ram=… CMD`
+  (bắt đầu bằng option) vẫn chạy như `run`.
+- `minicontainer help <lệnh>` in cú pháp của mọi lệnh (trước chỉ có run/menu/wizard/docker).
+- `run` không có `--image`/`--rootfs` khi `/opt/rootfs` rỗng: nói rõ thiếu image và cách lấy,
+  thay vì `--rootfs must contain /bin/sh`.
+- `check`: mỗi mục `MISSING` có dòng `fix:` (lệnh cụ thể để sửa), mục tuỳ chọn thiếu có `note:`,
+  máy đủ điều kiện thì in bước tiếp theo. `check --json` không đổi.
+- `minicontainer metrics` không tham số ghi vào thư mục mặc định (trước rơi xuống `run`).
+  `watchdog` không tham số vẫn là lỗi usage (cố ý, tránh bật `/dev/watchdog` khi không có PID).
+- **Menu → volume picker liệt kê đủ thư mục.** Danh sách bị cắt ở 21 mục *trước khi* sắp xếp,
+  nên tuỳ thứ tự `readdir()` mà `/bin`, `/srv`, … biến mất (chính là 2 case `smoke-ui.sh` đỏ trên
+  máy có nhiều thư mục ở `/`). Nay đọc tối đa 150 thư mục, sắp xếp rồi cuộn; quá 150 thì có dòng báo.
+- `build/Makefile`: `make` tự chọn toolchain (Buildroot musl → `musl-gcc` có kernel header → `cc`),
+  nên clone về máy chỉ có `gcc` + `make` là build được. Thêm `make check` (3 smoke test không cần
+  root), `make install`/`uninstall` (`PREFIX`, `DESTDIR`), `make help`. `STRIP` mặc định khớp
+  toolchain được chọn. `make clean` không còn xoá `src/seccomp_strict_<arch>.c` (file có trong git,
+  trước đây clean xong là cây git bị bẩn).
+- `install.sh` in 3 bước tiếp theo sau khi cài.
+- **`ship` (3 lỗi tìm ra khi chạy thật trên WSL2):**
+  - Bundle chứa mọi file **hai lần**: tar của từng biến thể được ghi *bên trong* thư mục đang được
+    tar (`archive cannot contain itself`), và thư mục `rootfs/` vẫn nằm cạnh tar khi đóng gói file
+    cuối. Nay tar ghi ra ngoài rồi chỉ giữ tar trong `v-<arch>/`.
+  - `ship --arch=<cpu khác>` tải base bằng **tên trong store** (`alpine-3.19` →
+    `library/alpine-3.19:latest`, HTTP 401). Nay dùng ref gốc lưu ở `tag=` trong meta (`alpine:3.19`).
+  - Biến `acmd` chưa được gán nên `cp` báo `cannot create regular file ''` và file `cmd` không theo
+    container. Bỏ gợi ý `pull --platform=… <image>` (nó sẽ ghi đè image native cùng tên trong store).
+- Tài liệu: README viết lại (cài → 3 lệnh đầu tiên → bảng lệnh thường dùng → bảng lỗi thường gặp),
+  sửa thông tin cũ (compose/A-B update đã bỏ, phiên bản, kích thước). Tài liệu nội bộ chuyển vào
+  `docs/` (`PLAN*.md`, `TASK.md`, `FINAL.md`, `REF_MANUAL.md`, `REPRODUCIBLE.md`), mọi link đã sửa;
+  `GUIDE.md` §0 và §2.1 cập nhật theo menu 2.3.4 và Makefile mới.
+
 ## 2.3.4 — 2026-12-08
 
 Menu nói chuyện như một sản phẩm, không như một terminal: bỏ hết phần "ống nước" (`$ run -d …`,
@@ -371,7 +474,7 @@ without building the other architecture on the small box.
 
 ## 2.0.0 — 2026-11-16
 
-The v2.0 scope from `PLAN_FINAL.md`: run Docker/OCI images unchanged on the box, still one static
+The v2.0 scope from `docs/PLAN_FINAL.md`: run Docker/OCI images unchanged on the box, still one static
 binary under the 300 KB CI ceiling.
 
 ### Added
