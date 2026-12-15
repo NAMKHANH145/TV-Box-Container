@@ -1,249 +1,17 @@
-/* ship.c — export/import one image as a single signed bundle (P1.8).
+/* ship.c — move a whole container (config + rootfs) to another machine.
  *
- * bundle.tar.gz
- *   manifest.json   {"name","arch","sha256","size","created"}
- *   image.tar       config.json + argv + env + meta + rootfs/
- *
- * `import` always verifies the sha256 of image.tar; with --verify KEY it also
- * checks <bundle>.sig (minisign/Ed25519) before touching the store. This is
- * how an image travels to a box with no network: scp one file.
+ * `ship --container ID [--arch=a,b] -o FILE` packs one ready rootfs per CPU
+ * (that CPU's base image + the container's own files, native Python wheels
+ * fetched for the target); `ship --unpack` installs the variant for this CPU;
+ * `ship --inspect` reads the manifest. No emulation.
  */
 #include "common.h"
 #include "jsmn.h"
-
-static void store_key(const char *ref, char *out, size_t n) {
- const char *p = strrchr(ref, '/');
- p = p ? p + 1 : ref;
- size_t o = 0;
- for (; *p && o + 1 < n; p++) {
-  char c = *p;
-  if (c == ':' || c == '/' || c == '@') c = '-';
-  out[o++] = c;
- }
- out[o] = 0;
-}
-
-int do_export(const char *image, const char *out) {
- if (!valid_name(image)) { fprintf(stderr, "invalid image name\n"); return 1; }
- char key[BUF_SIZE_MEDIUM], dir[PATH_MAX];
- store_key(image, key, sizeof key);
- fmt_path(dir, sizeof dir, "%s/images/%s", img_base(), key);
- if (access(dir, F_OK) != 0) {
-  fprintf(stderr, "no such image '%s'\n", image);
-  return 1;
- }
- return export_image_dir(dir, image, out, NULL, 1);
-}
-
-/* Package the image dir `dir` into `out` (bundle.tar.gz + .sha256).
- * label is what we print; name_override replaces meta name= (multi-arch
- * variants share one name so import lands it as the same image). */
-int export_image_dir(const char *dir, const char *label, const char *out,
-                     const char *name_override, int sidecar) {
-
-    char stage[] = "/var/tmp/mc-exp-XXXXXX";
-    if (!mkdtemp(stage)) { fprintf(stderr, "minicontainer: export: mkdtemp: %s\n", strerror(errno)); return 1; }
-
-    char img_tar[PATH_MAX];
-    fmt_path(img_tar, sizeof img_tar, "%s/image.tar", stage);
-    char *const tav[] = { "/usr/bin/tar", "-cf", img_tar, "-C", (char *)dir,
-                          "--numeric-owner", "--xattrs", "--xattrs-include=*", ".", NULL };
-    if (run_wait(tav) != 0) {
-        fprintf(stderr, "minicontainer: export: cannot archive image\n");
-        char *const r1[] = { "/usr/bin/rm", "-rf", stage, NULL };
-        run_wait(r1);
-        return 1;
-    }
-
-    char hex[65] = "", buf[BUF_SIZE_XLARGE];
-    char *const sh[] = { "/usr/bin/sha256sum", img_tar, NULL };
-    if (run_capture(sh, buf, sizeof buf) != 0) {
-        char *const r0[] = { "/usr/bin/rm", "-rf", stage, NULL };
-        run_wait(r0);
-        return 1;
-    }
-    memcpy(hex, buf, 64); hex[64] = 0;
-    struct stat st;
-    long long sz = (stat(img_tar, &st) == 0) ? (long long)st.st_size : 0;
-
-    char arch[BUF_SIZE_SMALL] = MC_ARCH, name[BUF_SIZE_MEDIUM] = "";
-    char meta[PATH_MAX], line[BUF_SIZE_MEDIUM];
-    fmt_path(meta, sizeof meta, "%s/meta", dir);
-    FILE *f = fopen(meta, "r");
-    if (f) {
-        while (fgets(line, sizeof line, f)) {
-            char *nl = strchr(line, '\n'); if (nl) *nl = 0;
-            if (strncmp(line, "arch=", 5) == 0) snprintf(arch, sizeof arch, "%.*s", (int)sizeof arch - 1, line + 5);
-            else if (strncmp(line, "name=", 5) == 0) snprintf(name, sizeof name, "%.*s", (int)sizeof name - 1, line + 5);
-        }
-        fclose(f);
-    }
-    if (name_override && *name_override) snprintf(name, sizeof name, "%s", name_override);
-    else if (!name[0]) snprintf(name, sizeof name, "%s", label);
-
-    char ts[BUF_SIZE_SMALL];
-    time_t now = time(NULL);
-    struct tm tmv;
-    gmtime_r(&now, &tmv);
-    strftime(ts, sizeof ts, "%Y-%m-%dT%H:%M:%SZ", &tmv);
-
-    char mpath[PATH_MAX], mb[BUF_SIZE_XLARGE];
-    fmt_path(mpath, sizeof mpath, "%s/manifest.json", stage);
-    snprintf(mb, sizeof mb,
-             "{\n  \"name\": \"%s\",\n  \"arch\": \"%s\",\n  \"sha256\": \"%s\",\n"
-             "  \"size\": %lld,\n  \"created\": \"%s\"\n}\n", name, arch, hex, sz, ts);
-    write_file(mpath, mb);
-
-    char *const tav2[] = { "/usr/bin/tar", "-czf", (char *)out, "-C", stage, ".", NULL };
-    int rc = run_wait(tav2);
-    char *const r2[] = { "/usr/bin/rm", "-rf", stage, NULL };
-    run_wait(r2);
-    if (rc != 0) { fprintf(stderr, "minicontainer: export: cannot write %s\n", out); return 1; }
-
-    char sumf[PATH_MAX];
-    if (sidecar && fmt_path(sumf, sizeof sumf, "%s.sha256", out) == 0) {
-        char sline[BUF_SIZE_LARGE], base[PATH_MAX];
-        snprintf(base, sizeof base, "%s", out);
-        const char *bn = strrchr(base, '/');
-        bn = bn ? bn + 1 : base;
-        char *const sh2[] = { "/usr/bin/sha256sum", (char *)out, NULL };
-        if (run_capture(sh2, buf, sizeof buf) == 0) {
-            char bhex[65];
-            memcpy(bhex, buf, 64); bhex[64] = 0;
-            if (fmt_path(sline, sizeof sline, "%s  %s\n", bhex, bn) == 0) write_file(sumf, sline);
-        }
-    }
-    long long bsz = (stat(out, &st) == 0) ? (long long)st.st_size : sz;
-    printf("export: %s -> %s (%.1f MB)\n", label, out, bsz / 1048576.0);
-    printf("  on the target machine: minicontainer import %s\n", out);
-    return 0;
-}
-
-int do_import(const char *bundle, const char *key) {
-    if (key && verify_signature(bundle, key) < 0) return 1;
-
-    char stage[] = "/var/tmp/mc-imp-XXXXXX";
-    if (!mkdtemp(stage)) { fprintf(stderr, "minicontainer: import: mkdtemp: %s\n", strerror(errno)); return 1; }
-    char *const tav[] = { "/usr/bin/tar", "-xf", (char *)bundle, "-C", stage, NULL };
-    if (run_wait(tav) != 0) {
-        fprintf(stderr, "minicontainer: import: cannot unpack %s\n", bundle);
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
-        run_wait(r);
-        return 1;
-    }
-
-    /* Multi-arch bundle: multiarch.json + <arch>.tar (each a normal ship
-     * bundle). Pick the variant matching this machine and reuse do_import(). */
-    char midx[PATH_MAX];
-    fmt_path(midx, sizeof midx, "%s/multiarch.json", stage);
-    if (access(midx, R_OK) == 0) {
-        char *mj; jsmntok_t *mt; int mnt;
-        int rc = 1;
-        if (json_parse_file(midx, &mj, &mt, &mnt) < 0) {
-            fprintf(stderr, "minicontainer: import: bad multiarch.json\n");
-        } else {
-            int vs = json_obj_get(mj, mt, 0, "variants");
-            char parch[BUF_SIZE_SMALL] = "", ppath[PATH_MAX] = "";
-            for (int i = 0; vs >= 0 && i < mt[vs].size; i++) {
-                int e = json_arr_nth(mt, vs, i);
-                int av = json_obj_get(mj, mt, e, "arch");
-                if (av < 0) continue;
-                char raw[BUF_SIZE_SMALL] = "";
-                json_tok_copy(mj, &mt[av], raw, sizeof raw);
-                char want[BUF_SIZE_SMALL];
-                if (!strcmp(raw, "amd64")) snprintf(want, sizeof want, "x86_64");
-                else if (!strcmp(raw, "arm64")) snprintf(want, sizeof want, "aarch64");
-                else snprintf(want, sizeof want, "%s", raw);
-                if (strcmp(want, MC_ARCH) == 0) {
-                    int pv = json_obj_get(mj, mt, e, "path");
-                    snprintf(parch, sizeof parch, "%s", raw);
-                    if (pv >= 0) json_tok_copy(mj, &mt[pv], ppath, sizeof ppath);
-                    break;
-                }
-            }
-            json_free(mj, mt);
-            if (!ppath[0]) {
-                fprintf(stderr, "minicontainer: import: the bundle has no variant for %s\n", MC_ARCH);
-            } else {
-                char inner[PATH_MAX];
-                fmt_path(inner, sizeof inner, "%s/%s", stage, ppath);
-                printf("import: multi-arch bundle - selected the %s variant (this machine is %s)\n", parch, MC_ARCH);
-                rc = do_import(inner, NULL);
-            }
-        }
-        char *const rav[] = { "/usr/bin/rm", "-rf", stage, NULL };
-        run_wait(rav);
-        return rc;
-    }
-
-    char mpath[PATH_MAX];
-    fmt_path(mpath, sizeof mpath, "%s/manifest.json", stage);
-    char *js; jsmntok_t *t; int nt;
-    if (json_parse_file(mpath, &js, &t, &nt) < 0) {
-        fprintf(stderr, "minicontainer: import: bad manifest.json\n");
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
-        run_wait(r);
-        return 1;
-    }
-    char name[BUF_SIZE_MEDIUM] = "", want[65] = "";
-    int nk = json_obj_get(js, t, 0, "name");
-    int sk = json_obj_get(js, t, 0, "sha256");
-    if (nk >= 0) json_tok_copy(js, &t[nk], name, sizeof name);
-    if (sk >= 0) json_tok_copy(js, &t[sk], want, sizeof want);
-    json_free(js, t);
-    if (!valid_name(name) || !want[0]) {
-        fprintf(stderr, "minicontainer: import: manifest missing name/sha256\n");
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
-        run_wait(r);
-        return 1;
-    }
-
-    char img_tar[PATH_MAX], hex[65] = "", buf[BUF_SIZE_XLARGE];
-    fmt_path(img_tar, sizeof img_tar, "%s/image.tar", stage);
-    char *const sh[] = { "/usr/bin/sha256sum", img_tar, NULL };
-    if (run_capture(sh, buf, sizeof buf) != 0 || strlen(buf) < 64) {
-        fprintf(stderr, "minicontainer: import: image.tar missing\n");
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
-        run_wait(r);
-        return 1;
-    }
-    memcpy(hex, buf, 64); hex[64] = 0;
-    if (strcmp(hex, want) != 0) {
-        fprintf(stderr, "minicontainer: import: sha256 mismatch\n  expected: %s\n  actual  : %s\n", want, hex);
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
-        run_wait(r);
-        return 1;
-    }
-
-    char dir[PATH_MAX];
-    fmt_path(dir, sizeof dir, "%s/images/%s", img_base(), name);
-    char *const r1[] = { "/usr/bin/rm", "-rf", dir, NULL };
-    run_wait(r1);
-    char *const mkd[] = { "/usr/bin/mkdir", "-p", dir, NULL };
-    if (run_wait(mkd) != 0) {
-        fprintf(stderr, "minicontainer: import: cannot create %s\n", dir);
-        return 1;
-    }
-    char *const tav2[] = { "/usr/bin/tar", "-xf", img_tar, "-C", dir,
-                           "--numeric-owner", "--xattrs", "--xattrs-include=*", NULL };
-    if (run_wait(tav2) != 0) {
-        fprintf(stderr, "minicontainer: import: extraction failed\n");
-        char *const r[] = { "/usr/bin/rm", "-rf", dir, NULL };
-        run_wait(r);
-        char *const r2[] = { "/usr/bin/rm", "-rf", stage, NULL };
-        run_wait(r2);
-        return 1;
-    }
-    char *const r3[] = { "/usr/bin/rm", "-rf", stage, NULL };
-    run_wait(r3);
-    printf("import: %s -> %s\n", bundle, name);
-    printf("  run: minicontainer run --image=%s\n", name);
-    return 0;
-}
+#include "shipwheel.h"
 
 /* ------------------------------------------------------------------ containers
  *
- * An image bundle carries a program. A container bundle carries the project:
+ * A container bundle carries the project:
  * the whole rootfs plus the saved run config, so another machine can unpack it,
  * `start` it, and be inside the same filesystem. Same-arch only: a rootfs holds
  * binaries, unlike an image bundle that re-applies the app on the target base.
@@ -409,14 +177,14 @@ static int portable_copy(const char *srcroot, const char *rel, const char *dstag
     if (mkdir_parent(dst) != 0) return -1;
     struct stat st;
     if (lstat(src, &st) == 0 && S_ISDIR(st.st_mode)) {
-        /* Copy the contents, not the directory itself: the parent usually exists
-         * already and `cp -a src dst` would nest it (opt/app/app/...). */
-        char sd[PATH_MAX], dd[PATH_MAX];
-        if (fmt_path(sd, sizeof sd, "%s/.", src) < 0 || fmt_path(dd, sizeof dd, "%s/.", dst) < 0)
-            return -1;
+        /* The delta lists every entry, a new directory's children included, so
+         * only the directory itself is made here. Copying its contents too (as
+         * before) copied every file twice and slipped a new directory's ELF files
+         * (the .so files under site-packages/torch) past the per-file CPU check below. */
         if (ship_mkdirs(dst) != 0) return -1;
-        char *const cpd[] = { "/usr/bin/cp", "-a", sd, dd, NULL };
-        return run_wait(cpd);
+        if (lchown(dst, st.st_uid, st.st_gid) != 0 && errno != EPERM) return -1;
+        chmod(dst, st.st_mode & 07777);
+        return 0;
     }
     char *const cp[] = { "/usr/bin/cp", "-a", src, dst, NULL };
     return run_wait(cp);
@@ -478,6 +246,29 @@ static int ship_elf_arch(const char *path, char *out, size_t n) {
     return 0;
 }
 
+/* Does the directory holding 'path' contain an ELF file built for 'arch'? */
+static int dir_has_elf_for(const char *path, const char *arch) {
+    char dir[PATH_MAX];
+    snprintf(dir, sizeof dir, "%s", path);
+    char *slash = strrchr(dir, '/');
+    if (!slash) return 0;
+    *slash = 0;
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    struct dirent *e;
+    int found = 0;
+    while (!found && (e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        char f[PATH_MAX], a[BUF_SIZE_SMALL];
+        struct stat st;
+        if (fmt_path(f, sizeof f, "%s/%s", dir, e->d_name) < 0) continue;
+        if (lstat(f, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        if (ship_elf_arch(f, a, sizeof a) == 0 && strcmp(a, arch) == 0) found = 1;
+    }
+    closedir(d);
+    return found;
+}
+
 int do_ship_container(const char *id, const char *out, const char *archlist) {
     if (!valid_name(id)) {
         fprintf(stderr, "minicontainer: ship: invalid container id\n");
@@ -507,6 +298,28 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         }
         if (c) fclose(c);
     }
+    char orig_image[BUF_SIZE_MEDIUM];          /* before following FROM below */
+    snprintf(orig_image, sizeof orig_image, "%s", image);
+
+    /* An image made here by `build` keeps its FROM as base= in its meta. Only
+     * that FROM exists on a registry for other CPUs, so pack against it: the
+     * Dockerfile's own files (pip install torch, COPY app/) then travel as part
+     * of the delta, and the other CPU's FROM is fetched as usual. Without this a
+     * container of a locally built image could not leave this CPU at all. */
+    for (int depth = 0; image[0] && depth < 4; depth++) {
+        char sn[BUF_SIZE_MEDIUM], mp[PATH_MAX], mb[BUF_SIZE_LARGE], from[BUF_SIZE_MEDIUM] = "";
+        img_store_name(image, sn, sizeof sn);
+        if (fmt_path(mp, sizeof mp, "%s/images/%s/meta", img_base(), sn) < 0 ||
+            read_small(mp, mb, sizeof mb) < 0) break;
+        for (char *ln = strtok(mb, "\n"); ln; ln = strtok(NULL, "\n"))
+            if (strncmp(ln, "base=", 5) == 0) snprintf(from, sizeof from, "%s", ln + 5);
+        char fsn[BUF_SIZE_MEDIUM], froot[PATH_MAX];
+        img_store_name(from, fsn, sizeof fsn);
+        if (!from[0] || img_rootfs(fsn, froot, sizeof froot) != 0 || access(froot, F_OK) != 0) break;
+        printf("ship: image %s was built here FROM %s - packing against %s\n", image, from, from);
+        snprintf(image, sizeof image, "%s", from);
+    }
+
     char base[PATH_MAX], store[PATH_MAX];
     img_store_name(image, store, sizeof store);
     if (!image[0] || img_rootfs(store, base, sizeof base) != 0 || access(base, F_OK) != 0) {
@@ -585,6 +398,20 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         snprintf(archs[na++], 32, "%s", MC_ARCH);
     }
 
+    /* pip packages with compiled code: fetched again per foreign CPU instead
+     * of being copied (shipwheel.c). Scanned once, only when it can matter. */
+    struct pyw *wplan = NULL;
+    for (int ai = 0; ai < na; ai++)
+        if (strcmp(archs[ai], MC_ARCH) != 0) {
+            wplan = pyw_scan(rootfs, pl.v, pl.n);
+            if (!wplan) {
+                fprintf(stderr, "minicontainer: ship: cannot read the Python packages\n");
+                pl_free(&pl);
+                return 1;
+            }
+            break;
+        }
+
     char varch[6][32], vtar[6][64], vsha[6][65];
     long long vsize[6];
     int nv = 0;
@@ -593,8 +420,12 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
     for (int ai = 0; ai < na; ai++) {
         char base[PATH_MAX];
         if (mc_base_for_arch(image, archs[ai], base, sizeof base) != 0) {
+            /* No `pull --platform=... <image>` hint here: that would put the other
+             * CPU's image into this machine's store under the same name and replace
+             * the native one. The base is fetched into /var/tmp/mc-base-<cpu>;
+             * running ship again resumes that download. */
             printf("ship: skipping %s - no '%s' base for that CPU here\n", archs[ai], image);
-            printf("      (minicontainer pull --platform=linux/%s %s)\n", archs[ai], image);
+            printf("      (it is downloaded once from the registry: check the network and run ship again)\n");
             continue;
         }
         char adir[PATH_MAX], aroot[PATH_MAX], acfg[PATH_MAX], aargv[PATH_MAX], acmd[PATH_MAX];
@@ -602,6 +433,7 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         fmt_path(aroot, sizeof aroot, "%s/rootfs", adir);
         fmt_path(acfg, sizeof acfg, "%s/config", adir);
         fmt_path(aargv, sizeof aargv, "%s/argv", adir);
+        fmt_path(acmd, sizeof acmd, "%s/cmd", adir);   /* was left uninitialised: cp to '' */
         if (ship_mkdirs(adir) != 0 || ship_cp(cfg, acfg) != 0) {
             fprintf(stderr, "minicontainer: ship: cannot stage %s\n", archs[ai]);
             continue;
@@ -619,6 +451,17 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
             fmt_path(srccmd, sizeof srccmd, "%s/cmd", dir);
             if (access(srcargv, R_OK) == 0) ship_cp(srcargv, aargv);
             if (access(srccmd, R_OK) == 0) ship_cp(srccmd, acmd);
+            /* The environment travels too (image ENV: PATH, JAVA_HOME ...): the
+             * other machine may not have the image it came from. */
+            char srcenv[PATH_MAX], aenv[PATH_MAX];
+            fmt_path(aenv, sizeof aenv, "%s/env", adir);
+            fmt_path(srcenv, sizeof srcenv, "%s/env", dir);
+            if (access(srcenv, R_OK) != 0 && orig_image[0]) {
+                char osn[BUF_SIZE_MEDIUM];
+                img_store_name(orig_image, osn, sizeof osn);
+                fmt_path(srcenv, sizeof srcenv, "%s/images/%s/env", img_base(), osn);
+            }
+            if (access(srcenv, R_OK) == 0) ship_cp(srcenv, aenv);
         }
         int bad = 0;
         for (size_t i = 0; i < pl.n; i++) {
@@ -632,11 +475,18 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
                 continue;
             }
             char src[PATH_MAX], a[BUF_SIZE_SMALL];
+            int foreign = strcmp(archs[ai], MC_ARCH) != 0;
+            if (foreign && pyw_owned(wplan, rel)) continue;      /* fetched for that CPU below */
             if (fmt_path(src, sizeof src, "%s/%s", rootfs, rel) < 0) { bad = 1; break; }
-            if (strcmp(archs[ai], MC_ARCH) != 0 && ship_elf_arch(src, a, sizeof a) == 0 &&
-                strcmp(a, archs[ai]) != 0) {
-                fprintf(stderr, "ship: /%s is a %s binary, cannot carry it to %s\n",
-                        rel, a, archs[ai]);
+            if (foreign && ship_elf_arch(src, a, sizeof a) == 0 && strcmp(a, archs[ai]) != 0) {
+                /* Multi-CPU app directory (app-x86_64 + app-aarch64 built side by
+                 * side, e.g. GOARCH=...): each variant keeps only its own CPU's
+                 * binaries. A lone binary for another CPU is still refused. */
+                if (dir_has_elf_for(src, archs[ai])) continue;
+                fprintf(stderr, "ship: /%s is a %s binary, cannot carry it to %s\n"
+                                "      (no emulation: build it on a %s machine, or install it with pip so\n"
+                                "       ship can fetch the %s wheel)\n",
+                        rel, a, archs[ai], archs[ai], archs[ai]);
                 bad = 1;
                 break;
             }
@@ -646,17 +496,30 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
                 break;
             }
         }
+        if (!bad && strcmp(archs[ai], MC_ARCH) != 0 && pyw_count(wplan) > 0 &&
+            pyw_install(wplan, rootfs, archs[ai], aroot) < 0)
+            bad = 1;
         if (bad) {
             printf("ship: skipping %s (see above)\n", archs[ai]);
             continue;
         }
-        char ctar[PATH_MAX];
+        /* Archive v-<arch>/ into a file *outside* it, then keep only that tar
+         * in v-<arch>/. Writing the tar inside the directory being archived made
+         * tar warn "archive cannot contain itself", and the unpacked rootfs/ was
+         * left next to the tar, so the bundle carried every file twice. */
+        char ctar[PATH_MAX], ttmp[PATH_MAX];
         fmt_path(ctar, sizeof ctar, "%s/container-%s.tar", adir, archs[ai]);
+        fmt_path(ttmp, sizeof ttmp, "%s/.container-%s.tar", stage, archs[ai]);
         {
-            char *const tav[] = { "/usr/bin/tar", "-cf", ctar, "-C", adir,
+            char *const tav[] = { "/usr/bin/tar", "-cf", ttmp, "-C", adir,
                                   "--numeric-owner", "--xattrs", "--xattrs-include=*", ".", NULL };
             if (run_wait(tav) != 0) {
                 fprintf(stderr, "minicontainer: ship: cannot archive %s\n", archs[ai]);
+                continue;
+            }
+            char *const rmv[] = { "/usr/bin/rm", "-rf", adir, NULL };
+            if (run_wait(rmv) != 0 || ship_mkdirs(adir) != 0 || rename(ttmp, ctar) != 0) {
+                fprintf(stderr, "minicontainer: ship: cannot stage %s\n", archs[ai]);
                 continue;
             }
         }
@@ -706,9 +569,14 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         write_file(mpath, mbuf);
     }
     {
-        char *const tav2[] = { "/usr/bin/tar", "-czf", (char *)out, "-C", stage, ".", NULL };
-        if (run_wait(tav2) != 0) {
+        /* Write next to the target, then rename: a failed or interrupted write
+         * must not leave a truncated bundle that looks finished. */
+        char otmp[PATH_MAX];
+        if (fmt_path(otmp, sizeof otmp, "%s.part", out) < 0) goto out;
+        char *const tav2[] = { "/usr/bin/tar", "-czf", otmp, "-C", stage, ".", NULL };
+        if (run_wait(tav2) != 0 || rename(otmp, out) != 0) {
             fprintf(stderr, "minicontainer: ship: cannot write %s\n", out);
+            unlink(otmp);
             goto out;
         }
     }
@@ -720,6 +588,7 @@ out:
         char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
         run_wait(r);
     }
+    pyw_free(wplan);
     pl_free(&pl);
     return rc;
 }
@@ -779,7 +648,9 @@ int do_ship_unpack(const char *bundle) {
     if (ship_manifest_read(stage, &m) < 0) {
         char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
         run_wait(r);
-        return do_import(bundle, NULL);         /* no manifest: let import explain */
+        fprintf(stderr, "minicontainer: unpack: %s has no manifest.json - not a bundle made by "
+                        "`ship --container`\n", bundle);
+        return 1;
     }
     const char *tarname = "container.tar";
     char vtar[BUF_SIZE_MEDIUM] = "", vhave[BUF_SIZE_MEDIUM] = "";
@@ -884,7 +755,10 @@ int do_ship_unpack(const char *bundle) {
     if (strcmp(m.kind, "container") != 0) {
         char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
         run_wait(r);
-        return do_import(bundle, NULL);         /* an image bundle */
+        fprintf(stderr, "minicontainer: unpack: %s is an image bundle (kind '%s'); this build only\n"
+                        "  unpacks containers made by `ship --container`. Pull the image instead.\n",
+                bundle, m.kind);
+        return 1;
     }
     if (m.arch[0] && strcmp(m.arch, MC_ARCH) != 0) {
         /* A rootfs holds binaries of one architecture, and we do not emulate.
@@ -1000,6 +874,10 @@ int do_ship_unpack(const char *bundle) {
         fmt_path(srccmd, sizeof srccmd, "%s/cmd", cdir);
         fmt_path(dstcmd, sizeof dstcmd, "%s/cmd", dststate);
         if (access(srccmd, R_OK) == 0) ship_cp(srccmd, dstcmd);
+        char srcenv[PATH_MAX], dstenv[PATH_MAX];      /* applied on start (ns.c) */
+        fmt_path(srcenv, sizeof srcenv, "%s/env", cdir);
+        fmt_path(dstenv, sizeof dstenv, "%s/env", dststate);
+        if (access(srcenv, R_OK) == 0) ship_cp(srcenv, dstenv);
     }
     write_file(dstptr, dstroot);
     {
@@ -1072,8 +950,8 @@ int do_ship_inspect(const char *bundle) {
                 printf("unpack it here:  minicontainer ship --unpack %s\n", bundle);
                 printf("then start it:   minicontainer start <name printed by unpack>\n");
             } else {
-                printf("\ninside image.tar: config.json, env, argv, meta, rootfs/\n");
-                printf("unpack it here:  minicontainer import %s\n", bundle);
+                printf("\nan image bundle from an older version (export); this build only\n"
+                       "unpacks containers made by `ship --container`\n");
             }
             rc = 0;
         }

@@ -2631,3 +2631,78 @@ Quyết định của người dùng: chỉ giữ **một** cách và nó vẫn 
 | Emulation | không dùng; `--emulate`/qemu đã bị xoá khỏi binary và tài liệu |
 | `smoke-ui.sh` (laptop) | **28 PASS / 0 FAIL** |
 | `test.sh` (box) | **205 PASS / 0 FAIL / 1 SKIP / 206** (thêm P4.7b: 4 check multi-CPU) |
+
+## 2026-12-12 — TEST_HEAVY: đóng gói phần mềm nặng cho 2 CPU trên Mac (Apple Silicon, không giả lập)
+
+Máy: MacBook Apple Silicon, `mac/minicontainer-mac` → VM Lima 2.3.1 (vz), Ubuntu 26.04 aarch64,
+kernel 7.0.0-44, 2 CPU / 3,8 GB RAM; `check` 11/11 ok. Binary dựng trong VM: glibc static 1 063 968 B
+(không phải bản musl, **không** dùng để kết luận gate CI). Lệnh: `./mac/minicontainer-mac heavy pack`,
+`ARCHS=x86_64,aarch64`. PASS ở bước pack nghĩa là: build + chạy workload tham chiếu trên aarch64,
+`ship` ra bundle và `ship --inspect` báo đủ 2 variant. **Chưa** verify bundle trên máy x86_64.
+
+| Task | Kết quả | Gói native tự tải cho x86_64 | Peak RAM | Ship | Bundle |
+|---|---|---|---|---|---|
+| 01 sklearn | PASS | numpy 2.5.5, scikit-learn 1.10.0, scipy 1.18.1 | 123 MiB | 159,7 s | 226 MiB |
+| 02 pytorch | PASS | MarkupSafe 3.0.3, torch 2.15.0+cpu | 239 MiB | 98,0 s | 520 MiB |
+| 03 tensorflow | PASS | 10 gói (tensorflow 2.22.0, grpcio, h5py, numpy, …) | 400 MiB | 163,8 s | 1 097 MiB |
+| 04 onnxruntime | PASS | 5 gói (onnxruntime 1.32.0, onnx, numpy, …) | 54 MiB | 119,0 s | 194 MiB |
+| 05 node | PASS | – | 13 MiB | 43,5 s | 150 MiB |
+| 06 go 2 CPU | PASS | – | 5 MiB | 47,6 s | 151 MiB |
+| 07 go 1 CPU | PASS (x86_64 bị từ chối đúng: `/app/bin/primes is a aarch64 binary`) | – | 4 MiB | 46,3 s | 148 MiB |
+| 08 java (temurin 21) | PASS | – | 54 MiB | 45,0 s | 419 MiB |
+
+Trước và sau mỗi lượt: `minicontainer processes=0 cgroups=0`.
+
+Lỗi thật tìm ra nhờ lượt chạy này (đã sửa):
+- `run_wait`/`run_capture` giết **mọi** lệnh phụ sau 30 s → `tar -czf` bundle torch/TF bị cắt (bundle
+  cụt 751/535 MiB, `inspect` rỗng) và curl tải layer JDK bị cắt (`HTTP 0`). Sau sửa (commit 3b850a9):
+  02/03/08 PASS.
+- Nhãn `+cpu` bị bỏ → pip lấy torch bản CUDA của PyPI. Sau sửa: `torch==2.15.0+cpu` từ
+  download.pytorch.org/whl/cpu, bundle 751 MiB (cụt) → 520 MiB (đủ).
+- `RUN` không thấy `ENV` của FROM (`go: not found`), heap overflow trong `env_set`, env không theo
+  `exec`/`ship` → sửa ở 8a29f63.
+
+## 2026-12-12 — bản tối giản (branch `toi-gian`)
+
+Đo trong sandbox x86_64 (không root thật, không box):
+
+| | Trước (237bc36) | Sau (eda987c) |
+|---|---|---|
+| Dòng C trong `build/src` (`wc -l *.c *.h`) | 20 099 | 14 230 |
+| File `.c` | 39 (gồm 5 `seccomp_strict_*`) | 26 |
+| Binary musl x86_64 static, cùng flags CI (musl-gcc của sandbox) | 374 840 B | 321 592 B |
+| `make` (glibc) | 0 warning | 0 warning |
+| `smoke-ui.sh` | 28/0/0 | 28/0/0 (bỏ case catalog, thêm case "lệnh đã bỏ") |
+| `test.sh` | 188 case `t` | 146 case `t` (chưa chạy trên box) |
+
+musl-gcc của sandbox in vài `-Wformat-truncation` trong `menu.c` ở **cả hai** bản (gcc mới hơn
+muslcc của CI); CI chưa chạy lại để xác nhận 0 warning và gate kích thước aarch64.
+
+CI GitHub trên fork (`workflow_dispatch`, ref `toi-gian` @ 179061e, run 48964947131), tất cả xanh:
+
+| Job | Kết quả |
+|---|---|
+| build aarch64 musl | **309 176 B** (gate 368 640 B) |
+| build armv7l / riscv64 / x86_64 musl | 300 532 / 293 000 / 284 584 B |
+| local-test Ubuntu 22.04 (privileged, container thật) | **159 PASS / 0 FAIL / 4 SKIP** of 163 |
+| local-test Ubuntu 24.04 | **159 PASS / 0 FAIL / 4 SKIP** of 163 |
+| smoke-ui | 28/0/0 |
+| hardware-test (box) | skipped (fork không có runner box) |
+
+4 SKIP: P3.8 foreign rootfs, T4 dmesg wording, T4 memory cgroup on host, Tio throughput. Gcc của image
+muslcc in `-Wformat-truncation` ở `menu.c`/`ship.c`: so trên cùng compiler, bản trước 24 loại, bản
+này 20, không có cảnh báo mới. `test.sh` trên box: chưa chạy.
+
+`local-test.sh` trên Mac (2026-12-13), branch `toi-gian` @ a4fff8e, máy ảo Lima 2.3.1 Ubuntu 26.04
+**aarch64**, kernel 7.0.0-44, binary glibc static 1 063 888 B:
+**PASS=160 FAIL=0 SKIP=3 TONG=163**. SKIP: T4 dmesg wording, Tio throughput, P3.8 foreign rootfs.
+T7 latency 12 ms, T5 CPU cap ~19 %, mount leak 0. Lần chạy trước (9e9c0d5, gọi từ terminal) đứng im
+sau "P4.8 shell: MC_CONTAINER names the container inside"; sau khi `local-test.sh` tự `setsid` thì
+chạy hết. TV Box: chưa chạy.
+
+`local-test.sh` trên Windows (WSL2 Ubuntu, x86_64, 2026-12-13), branch `toi-gian` @ 4ec2e9d:
+**PASS=159 FAIL=0 SKIP=4 TONG=163**, T7 latency 69 ms, mount leak 0, P4.7b ship 4/4, P4.8 shell 8/8.
+Ảnh chụp chỉ cho thấy SKIP P3.8 (foreign rootfs); 3 SKIP còn lại nằm phía trên, không có trong ảnh.
+
+Tổng hợp bản tối giản: CI Ubuntu 22.04/24.04 x86_64 159/0/4 · WSL x86_64 159/0/4 · Mac VM aarch64
+160/0/3 · TV Box: chưa chạy.
