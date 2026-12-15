@@ -152,7 +152,7 @@ static int target_base(const char *ref, const char *target, const char *store,
 /* Public: a rootfs of 'ref' for 'arch'. The native arch comes from the real
  * store; another arch is pulled once into /var/tmp/mc-base-<arch> and reused. */
 int mc_base_for_arch(const char *ref, const char *arch, char *rootfs, size_t n) {
-    if (!arch || !*arch) return -1;
+    if (!valid_arch(arch)) return -1;
     if (strcmp(arch, MC_ARCH) == 0) {
         char name[BUF_SIZE_MEDIUM], dir[PATH_MAX];
         store_name(ref, name, sizeof name);

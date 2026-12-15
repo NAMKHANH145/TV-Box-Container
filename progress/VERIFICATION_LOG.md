@@ -2706,3 +2706,60 @@ chạy hết. TV Box: chưa chạy.
 
 Tổng hợp bản tối giản: CI Ubuntu 22.04/24.04 x86_64 159/0/4 · WSL x86_64 159/0/4 · Mac VM aarch64
 160/0/3 · TV Box: chưa chạy.
+
+## 2026-12-15 — Tích hợp Slim-First v3.0.0 (branch `integrate/slim-v3`)
+
+**Môi trường:** Laptop Linux x86_64 (`6.8.0-124-generic`, Ubuntu 22.04, 15.3 GB RAM), Docker 29.1.3,
+`muslcc/x86_64` (GCC 11.2.1), host `gcc` 11.4.0, Buildroot local musl toolchain, `qemu-aarch64-static`,
+container privileged `ubuntu:24.04` (cgroup v2 `cpu io memory pids` delegated).
+**Chưa chạy trên TV Box S905W thật** (không có quyền truy cập box trong phiên này).
+
+### 1. Số liệu build (cùng flags CI, gate `368 640 B`)
+
+- `build/src`: **32 file `.c` (27 non-strict)**, 5 file `.h`, tổng **18 039 dòng** (**14 849 dòng** không tính `seccomp_strict_*.c`).
+
+| Toolchain / Arch | Size | sha256 (16 hex đầu) | Ghi chú |
+|---|---|---|---|
+| `muslcc aarch64-linux-musl` | **325 560 B** | `ccb6bec7eac9c781` | dưới gate `368 640 B` **43 080 B** (vs `herychu` `362 424 B`) |
+| `muslcc x86_64-linux-musl` | **300 968 B** | `b62c59b4376eb16b` | dưới gate `67 672 B` (vs `herychu` `337 832 B`) |
+| `muslcc armv7l-linux-musleabihf` | **316 916 B** | `61216d4ac541242a` | |
+| `muslcc riscv64-linux-musl` | **309 408 B** | `042d9f685d239ce1` | |
+| `buildroot local aarch64` | 350 072 B | — | tham chiếu local, 0 warning, không dùng cho gate CI |
+| `host gcc 11.4 x86_64 glibc` | 1 268 096 B | — | tham chiếu local, 0 warning |
+
+### 2. Bộ kiểm thử nền tảng & tương thích (đo thật trên binary `muslcc x86_64` `300 968 B`)
+
+| Bộ test | Kết quả | Chi tiết |
+|---|---|---|
+| `build/smoke-docker.sh` (non-root) | **23 PASS / 0 FAIL** | toàn bộ dịch flag Docker + từ chối flag lạ |
+| `build/smoke-ui.sh` (non-root) | **30 PASS / 0 FAIL / 0 SKIP** | gồm catalog v2 lọc nhóm (`[All]`→`[Base]`), `setup` pty chọn catalog, help paging |
+| `install.sh` smoke (fake local release) | **PASS** | `version --json` trả đúng `3.0.0` |
+| `qemu-aarch64-static` (`mc-aarch64-musl`) | **PASS** | `--version` / `version --json` trả `3.0.0` (`aarch64, musl, static`) |
+| `build/local-test.sh` (Ubuntu 24.04 privileged) | **163 PASS / 0 FAIL / 4 SKIP / 167** | gồm cả 2 case `--seccomp=strict` sau khi sửa `generate_seccomp.py`; `mount leak=0`; T7 `13 ms`; 4 SKIP: T4 memcg, T4 dmesg, Tio, P3.8 foreign rootfs |
+| `build/test-compat.sh` (Ubuntu 24.04 privileged) | **12 PASS / 0 FAIL / 2 SKIP** | SKIP: `IR_ROOTFS` `/dev/input/event0` & docker image test (`nonexistent-img`) |
+| `build/bench.sh` (`BR=/tmp/br`, 1000 lượt) | **P50=4ms, P95=5ms, P99=5ms** | idle RSS `0 KB`; churn 100 chu kỳ `0 failed spawns` (`Remaining cgroups: 1` ngay lúc `ls` cuối) |
+| `ship` multi-CPU ELF + `valid_arch()` + bundle compat | **PASS** | `dualapp:1` (`FROM alpine:3.19`): variant `x86_64` chỉ còn `bin-x86_64`, `aarch64` chỉ còn `bin-aarch64`; `--arch=badarch` bị từ chối; bundle `main` ↔ `slim-v3` unpack/start/exec `marker` & `env` PASS |
+
+### 3. `TEST_HEAVY` trên Laptop `x86_64` (pack `x86_64,aarch64` + verify `x86_64`, `MC=300 968 B` musl)
+
+Lưu ý: sau lần `verify` đầu phát hiện `06_go_multiarch` và `07_go_single` gặp 23 ELF test fixture (`ET_REL` `.obj`/`.syso` & `testdata/`) có sẵn trong `/usr/local/go/src/` của image gốc `golang:1.23-alpine`, đã sửa `elf_census()` trong `TEST_HEAVY/heavy.sh` để đếm `ET_EXEC`/`ET_DYN` và bỏ qua `/usr/local/go/src/` + `*/testdata`. Đã kiểm tra thủ công bên trong bundle `aarch64` của `01_sklearn` (**198/198** `.so` là `aarch64`, `other=0`), `02_pytorch` (**17/17** `.so` là `aarch64`, `other=0`), và `06_go_multiarch` (chỉ có `/app/bin/primes-aarch64`).
+
+| Task | Pack (`x86_64,aarch64`) | Bundle | Verify trên `x86_64` | `elf_native` / `elf_foreign` | Peak RAM (verify) |
+|---|---|---|---|---|---|
+| `01_sklearn` | **PASS** (`numpy 2.5.5`, `scikit-learn 1.10.0`, `scipy 1.18.1` aarch64) | 226 MiB | **PASS** (`acc=0.9345`, `same_predictions: true`) | 946 / 0 | 110 MiB |
+| `02_pytorch` | **PASS** (`MarkupSafe 3.0.3`, `torch 2.15.0+cpu` aarch64) | 520 MiB | **PASS** (`acc=0.945`, `agreement: 1.0`) | 908 / 0 | 147 MiB |
+| `03_tensorflow` | *Chưa chạy trên laptop* | — | *Chưa chạy* | — | — |
+| `04_onnxruntime` | **PASS** (5 wheel aarch64) | 194 MiB | **PASS** (`agreement=1.0`, `max_abs_diff=0.0`) | 772 / 0 | 35 MiB |
+| `05_node` | **PASS** (`node v22.24.0`) | 150 MiB | **PASS** (`same_sha: true`) | 696 / 0 | 14 MiB |
+| `06_go_multiarch` | **PASS** (2 variant tách sạch binary) | 150 MiB | **PASS** (`other_cpu_binaries_left: ""`) | 40 / 0 | 5 MiB |
+| `07_go_single` | **PASS** (`aarch64` bị từ chối đúng) | 148 MiB | **PASS** (`x86_64` chạy đúng) | 40 / 0 | 5 MiB |
+| `08_java` | **PASS** (`temurin 21.0.13.1`) | 419 MiB | **PASS** (`MATCH`) | 975 / 0 | 53 MiB |
+
+Trước và sau mỗi lượt `TEST_HEAVY`: `minicontainer processes=0 cgroups=0`, `runtime_rss_KiB=0`.
+Isolation probe (`hv01` trên `x86_64`): `uid_map 0 65534 1`, `pids visible 5 (host 8)`, `mount tmpfs denied`, `write /etc denied`, `Seccomp: 2`, `memory.max=805306368`, `pids.max=64`.
+
+### 4. Chưa chạy (cần TV Box S905W aarch64 thật)
+
+- `test.sh`, `test-compat.sh`, `bench.sh`, `soak.sh` (24 h) + Ctrl-C 20 lần trên TV Box S905W thật.
+- `TEST_HEAVY` `verify` chiều chéo CPU thật trên TV Box (`x86_64` → `aarch64` từ 7 bundle đã pack) và chiều ngược (`aarch64` → `x86_64`), cùng bài `03_tensorflow`.
+- `mac/minicontainer-mac` trên macOS thật với Lima 2.x.

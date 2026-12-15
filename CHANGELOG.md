@@ -3,6 +3,43 @@
 All measured numbers refer to the environment recorded in
 [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md). Hardware-only claims are marked.
 
+## 3.0.0 — Slim-First integration (`integrate/slim-v3`, 2026-12-15)
+
+Built on the `toi-gian` slim core while selectively restoring essential embedded Docker, security,
+and initial image-selection capabilities, plus new bug fixes.
+
+### Kept / Restored on top of `toi-gian`
+
+- **Curated starter catalog (`catalog/` + menu + `setup` + `wizard`):** upgraded to `catalog/apps.json`
+  v2 (16 images across `base`, `web`, `iot`, `data`, `dev`, with suggested `--ram`); Catalog in
+  `menu.c` supports group filtering via `left/right`, `ui_pick_image()` links straight to Catalog,
+  `setup` offers numbered starter images interactively, and `wizard` displays catalog choices.
+- **`--seccomp=strict` allow-list** (`build/generate_seccomp.py`, `src/seccomp_strict_*.c`) and
+  **`docker run` facade** (`src/docker.c`, `smoke-docker.sh`, `test-compat.sh` facade checks).
+- **Root-level architecture & planning docs:** kept `FINAL.md`, `PLAN.md`, `PLAN_FINAL.md`,
+  `PLAN_NOV22.md`, `REF_MANUAL.md`, `REPRODUCIBLE.md`, `TASK.md` at repository root.
+
+### Removed vs 2.3.4 (`main`, breaking CLI change -> `3.0.0`)
+
+- Removed commands still print `<cmd> is not part of this build (removed to keep it small)` and exit 1:
+  `sdk` (use `build` / `pull`), `init` (write a `Dockerfile`), `oci-run` (use `run`), `service`
+  (write a systemd unit), `metrics` / journald events, `watchdog` command (`--disk` / `--health-cmd`
+  on `run` remain), `export` / `import` (use `ship --container`), `load` / `save` (use
+  `pull --offline=<oci-layout>`), and minisign verification (`pull --sig`, `import --verify`).
+
+### Fixed
+
+- **`build/src/ship.c`:** multi-CPU directory ELF filtering (`dir_has_elf_for`) now applies to the
+  native variant as well as foreign variants, preventing foreign binaries from staying in native
+  bundles; added `valid_arch()` whitelist check in `common.c`, `ship.c`, and `multiarch.c`.
+- **`build/generate_seccomp.py`:** regenerated all 5 `seccomp_strict_*.c` files guarded by
+  `#ifdef __NR_<name>` so target-specific syscalls (such as `arch_prctl` on `x86_64`) are no
+  longer dropped by host header fallback (fixes glibc static TLS failure under `--seccomp=strict`).
+- **`build/src/menu.c`:** replaced hardcoded `ui_text_page()` element counts with `ARRAY_LEN` via
+  `UI_PAGE(...)` so array out-of-bounds reads cannot recur.
+- **`TEST_HEAVY/heavy.sh`:** `elf_census()` now counts `ET_EXEC`/`ET_DYN` and skips upstream
+  `/usr/local/go/src/` and `*/testdata/*` fixtures in `golang:1.23-alpine`.
+
 ## Unreleased — tối giản (branch `toi-gian`, 2026-12-12)
 
 Giữ phần lõi (cô lập, giới hạn tài nguyên, image, build, ship sang chip khác), bỏ phần phụ.

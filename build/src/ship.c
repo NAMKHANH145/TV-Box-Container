@@ -390,7 +390,15 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         snprintf(tmp, sizeof tmp, "%s", archlist);
         for (char *t = strtok(tmp, ","); t && na < 6; t = strtok(NULL, ",")) {
             while (*t == ' ') t++;
-            if (*t) snprintf(archs[na++], 32, "%s", t);
+            if (*t) {
+                if (!valid_arch(t)) {
+                    fprintf(stderr, "minicontainer: ship: unsupported arch '%s' "
+                                    "(supported: x86_64, aarch64, armv7l, riscv64, i386)\n", t);
+                    pl_free(&pl);
+                    return 1;
+                }
+                snprintf(archs[na++], 32, "%s", t);
+            }
         }
     } else {
         /* Default: this machine only. Another CPU means downloading its base image
@@ -478,17 +486,19 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
             int foreign = strcmp(archs[ai], MC_ARCH) != 0;
             if (foreign && pyw_owned(wplan, rel)) continue;      /* fetched for that CPU below */
             if (fmt_path(src, sizeof src, "%s/%s", rootfs, rel) < 0) { bad = 1; break; }
-            if (foreign && ship_elf_arch(src, a, sizeof a) == 0 && strcmp(a, archs[ai]) != 0) {
+            if (ship_elf_arch(src, a, sizeof a) == 0 && strcmp(a, archs[ai]) != 0) {
                 /* Multi-CPU app directory (app-x86_64 + app-aarch64 built side by
                  * side, e.g. GOARCH=...): each variant keeps only its own CPU's
-                 * binaries. A lone binary for another CPU is still refused. */
+                 * binaries, for both native and foreign variants. */
                 if (dir_has_elf_for(src, archs[ai])) continue;
-                fprintf(stderr, "ship: /%s is a %s binary, cannot carry it to %s\n"
-                                "      (no emulation: build it on a %s machine, or install it with pip so\n"
-                                "       ship can fetch the %s wheel)\n",
-                        rel, a, archs[ai], archs[ai], archs[ai]);
-                bad = 1;
-                break;
+                if (foreign) {
+                    fprintf(stderr, "ship: /%s is a %s binary, cannot carry it to %s\n"
+                                    "      (no emulation: build it on a %s machine, or install it with pip so\n"
+                                    "       ship can fetch the %s wheel)\n",
+                            rel, a, archs[ai], archs[ai], archs[ai]);
+                    bad = 1;
+                    break;
+                }
             }
             if (portable_copy(rootfs, rel, aroot) != 0) {
                 fprintf(stderr, "minicontainer: ship: cannot copy /%s\n", rel);

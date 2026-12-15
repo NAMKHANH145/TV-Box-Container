@@ -4,10 +4,10 @@
 
 ```json
 {
-  "version": 1,
-  "updated": "2026-12-06",
+  "version": 2,
+  "updated": "2026-12-15",
   "apps": [
-    { "name": "Alpine shell", "image": "alpine:3.19", "arch": "all", "size": "~3 MB",
+    { "name": "Alpine shell", "group": "base", "image": "alpine:3.19", "arch": "all", "size": "~3 MB", "ram": "32M",
       "desc": "a 3 MB Linux with a shell; the smallest thing that runs a command" }
   ]
 }
@@ -16,9 +16,11 @@
 | key | meaning |
 |---|---|
 | `name` | what the menu shows, short |
+| `group` | optional category filter (`base`, `web`, `iot`, `data`, `dev`) |
 | `image` | the ref that is passed to `pull` unchanged (`repo/name:tag`) |
 | `arch` | `all`, or a note like `aarch64` — informational only |
 | `size` | roughly what it costs on disk, informational |
+| `ram` | optional default `--ram` hint applied when configuring a container (e.g. `32M`, `256M`) |
 | `desc` | one sentence: what it is for (the menu wraps it over three lines) |
 
 Rules the loader follows:

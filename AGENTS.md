@@ -14,7 +14,23 @@
 > · ship container 2 chiều laptop↔box · demo ML hai chiều · CI GitHub xanh, hardware-test chạy trên box khi tag release (hoặc `workflow_dispatch`);
 > việc còn lại: soak xong + Ctrl-C 20 lần + tag/release v2.2.0.
 
-## 0. Bản tối giản (branch `toi-gian`, 2026-12-12) — đọc trước mục 5
+## 0. Bản Slim-First v3.0.0 (branch `integrate/slim-v3`, 2026-12-15) — đọc trước mục 5
+
+Dựa trên nền tối giản `toi-gian` (`6f95576`), giữ nguyên toàn bộ cải tiến UX/`ship`/`shipwheel`/`mac/`/`TEST_HEAVY/`
+của `herychu`, đồng thời **khôi phục có chọn lọc** những thành phần thiết yếu cho thiết bị nhúng:
+- **Khôi phục & nâng cấp:** `catalog/` v2 (`apps.json` 16 image theo 5 nhóm + gợi ý `--ram`, lọc nhóm trong `menu.c`,
+  chọn starter image trong `setup`/`wizard`), `--seccomp=strict` (`seccomp_strict_*.c` + `generate_seccomp.py` đã
+  vá thiếu `arch_prctl`), `docker run` facade (`docker.c` + `smoke-docker.sh`), và giữ 7 file tài liệu ở gốc repo.
+- **Vẫn bỏ (so với `main` 2.3.4):** `sdk`, `init`, `oci-run`, `service`, `metrics`/journald, `watchdog` CLI,
+  `export`/`import`, `load`/`save`, minisign verify (`--sig`/`--verify`), `profiles/`, `demo-cross-ship/`, `recipes/`.
+- **Vá thêm:** `ship.c` lọc ELF lạ ở cả biến thể native + `valid_arch()`; `menu.c` dùng `UI_PAGE`/`ARRAY_LEN` chống OOB.
+- **Đã đo trên x86_64 (2026-12-15):** `muslcc aarch64` **325.560 B** (gate `368.640 B`), `x86_64` **300.968 B**,
+  `smoke-docker` **23/0**, `smoke-ui` **30/0/0**, `local-test` (privileged Ubuntu 24.04) **163/0/4**,
+  `test-compat` **12/0/2**, `TEST_HEAVY` (7/8 bài trừ `03_tensorflow`) pack **6+1/0** & verify **7/0** trên x86_64.
+- **Chưa chạy trên TV Box S905W thật** (cần chạy `test.sh`, `test-compat.sh`, `TEST_HEAVY` chéo CPU, `bench.sh`, soak 24h).
+
+<details>
+<summary>Lịch sử ghi chú toi-gian (2026-12-12)</summary>
 
 Theo yêu cầu "giữ lại càng ít càng key càng tốt", các lệnh sau **đã bị xoá khỏi binary**: `docker`
 (facade), `sdk`, `init`, `oci-run`, `service`, `metrics` (+ journald event), `watchdog` (lệnh
@@ -28,15 +44,16 @@ inspect/gc, pull (registry, `--offline=DIR`, profile), images/rmi, build, ship (
 Test: `test.sh` còn 146 case `t` (load → `pull --offline=DIR`), `test-compat.sh` bỏ khối facade,
 `smoke-ui.sh` **28/0/0**. **Chưa chạy lại trên box** sau khi tối giản. Các mục bên dưới là lịch sử
 trước khi tối giản: chỗ nào nhắc lệnh đã xoá thì bỏ qua.
+</details>
 
 ## 1. Thứ tự đọc (khoảng 25 phút)
 
 1. `README.md` — một trang tổng quan.
-2. `docs/PLAN.md` — vì sao làm, khảo sát phần cứng, 4 giai đoạn (POC → hardening → đánh giá → release),
+2. `PLAN.md` — vì sao làm, khảo sát phần cứng, 4 giai đoạn (POC → hardening → đánh giá → release),
    lịch sử phiên bản, §9 việc còn lại.
-3. `docs/FINAL.md` — kiến trúc đầu-cuối: 14 module, luồng syscall của `run`, bẫy kernel (§7), bằng chứng (§8).
+3. `FINAL.md` — kiến trúc đầu-cuối: 14 module, luồng syscall của `run`, bẫy kernel (§7), bằng chứng (§8).
 4. `GUIDE.md` — build/deploy/dùng từng lệnh CLI, profile, test, troubleshooting.
-5. `docs/TASK.md` — phân chia 4 track, Definition of Done, handoff.
+5. `TASK.md` — phân chia 4 track, Definition of Done, handoff.
 6. `progress/` — chỉ mở khi cần truy nguyên: `PHASE1..16.md`, `VERIFICATION_LOG.md`, `CHANGELOG.md`,
    `PLAN-2/3/4.md` (kế hoạch cũ đã đóng).
 

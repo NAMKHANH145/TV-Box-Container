@@ -117,6 +117,8 @@ root, arch = sys.argv[1], sys.argv[2]
 want = {"x86_64": 62, "aarch64": 183, "armv7l": 40, "riscv64": 243}.get(arch)
 nat = foreign = 0
 for d, _, fs in os.walk(root):
+    if "/testdata" in d or "/usr/local/go/src/" in d:
+        continue
     for f in fs:
         p = os.path.join(d, f)
         try:
@@ -124,6 +126,8 @@ for d, _, fs in os.walk(root):
             with open(p, "rb") as h: b = h.read(20)
         except OSError: continue
         if b[:4] != b"\x7fELF": continue
+        et = int.from_bytes(b[16:18], "little")
+        if et not in (2, 3): continue          # skip ET_REL (.o/.syso), count ET_EXEC/ET_DYN
         m = int.from_bytes(b[18:20], "little")
         if m == want: nat += 1
         else: foreign += 1

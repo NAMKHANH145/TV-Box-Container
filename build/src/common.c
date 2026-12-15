@@ -289,6 +289,15 @@ int elf_arch(const char *path, char *out, size_t n) {
     return 0;
 }
 
+/* Whitelist supported CPU architectures (matches MC_ARCH and elf_arch). */
+int valid_arch(const char *s) {
+    static const char *const ok[] = { "aarch64", "x86_64", "armv7l", "riscv64", "i386" };
+    if (!s || !*s) return 0;
+    for (size_t i = 0; i < sizeof ok / sizeof ok[0]; i++)
+        if (strcmp(s, ok[i]) == 0) return 1;
+    return 0;
+}
+
 /* A pid that is a zombie still answers kill(pid, 0), which made "is the container
  * still running" lie right after a one-shot process exited. */
 int pid_running(pid_t pid) {

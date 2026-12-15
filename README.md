@@ -2,7 +2,7 @@
 
 [![Build and Release](https://github.com/NAMKHANH145/TV-Box-Container/actions/workflows/build.yml/badge.svg)](https://github.com/NAMKHANH145/TV-Box-Container/actions/workflows/build.yml)
 
-A container runtime for small Linux boxes, written in C: **one static file (~340 KB), no daemon,
+A container runtime for small Linux boxes, written in C: **one static file (~326 KB), no daemon,
 0 MB RAM when nothing is running.** It runs Docker/OCI images and rootfs tarballs on a 1.8 GB
 TV Box (Amlogic S905W, aarch64) and on ordinary x86_64 Linux, and starts a container in
 **~60 ms** on the box where `docker run` takes ~1.7 s.
@@ -66,7 +66,8 @@ minicontainer: unknown command 'sotp'
 |---|---|
 | see what runs | `minicontainer ps` · `stats <id>` · `logs -f <id>` · `inspect <id>` |
 | get an image | `pull alpine:3.19` · `images` · `rmi <name>` · `build -t app:1 DIR` |
-| start a container | `run [-d] [--name N] --image=IMG [--ram=64M] [--cpu=50] CMD...` |
+| start a container | `run [-d] [--name N] --image=IMG [--ram=64M] [--cpu=50] [--seccomp=strict] CMD...` |
+| Docker flag facade | `docker run [--rm] [--device=…] [--cpus=0.5] IMAGE CMD...` (`--dry-run` previews) |
 | go inside / run one command | `shell <id>` · `exec <id> CMD...` |
 | copy a file in or out | `cp app:/etc/hosts ./hosts` · `cp ./a.txt app:/tmp/` |
 | stop, start, remove | `stop <id>...` · `start <id>` · `restart <id>` · `rm [-f] <id>...` |
@@ -206,7 +207,7 @@ bash test.sh          # full matrix on the box
 ```
 
 Cross builds, release builds and the CI toolchain: [GUIDE.md](GUIDE.md) §2 and
-[docs/REPRODUCIBLE.md](docs/REPRODUCIBLE.md). Rules for contributors (and AI agents):
+[REPRODUCIBLE.md](REPRODUCIBLE.md). Rules for contributors (and AI agents):
 [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md).
 
 ## Documentation
@@ -216,9 +217,10 @@ Cross builds, release builds and the CI toolchain: [GUIDE.md](GUIDE.md) §2 and
 | [GUIDE.md](GUIDE.md) | full user guide in Vietnamese: build, deploy, every command, troubleshooting |
 | [COMPAT.md](COMPAT.md) | kernel/arch/feature matrix, each row with a command that proves it |
 | [CHANGELOG.md](CHANGELOG.md) | what changed in each version |
-| [docs/FINAL.md](docs/FINAL.md) | architecture: modules, syscall flow of `run`, kernel traps, evidence |
-| [docs/](docs/) | plans, task split, report and slides of the course project |
+| [FINAL.md](FINAL.md) | architecture: modules, syscall flow of `run`, kernel traps, evidence |
+| [PLAN.md](PLAN.md) · [TASK.md](TASK.md) | plans, task split, report and slides of the course project |
 | [progress/](progress/) | phase logs and every measured number (history, not current state) |
+| [catalog/](catalog/) | curated v2 starter image catalog (`base`, `web`, `iot`, `data`, `dev`) |
 | [TEST_HEAVY/](TEST_HEAVY/) · [mac/](mac/) | heavy apps (ML, Java, Go, Node) shipped across CPUs · running it on a Mac |
 
 ## Security

@@ -29,7 +29,7 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 # 1. help: dong dau phai la Usage (test.sh P0 dua vao day) va co nhom
 out=$("$MC" help 2>&1)
 if [ "$(printf "%s\n" "$out" | head -1 | cut -c1-6)" = "Usage:" ] && has "$out" "Getting started" \
-    && has "$out" "ship --container" && has "$out" "Operations"; then
+    && has "$out" "docker run" && has "$out" "Operations"; then
     ok "help: first line is 'Usage:' and the groups are present"
 else
     bad "help groups" "$(printf "%s\n" "$out" | head -5)"
@@ -51,13 +51,13 @@ else
     bad "help run / wizard --help"
 fi
 
-if "$MC" help menu 2>&1 | grep -qF "Settings"; then
-    ok "help menu has its own content"
+if "$MC" help menu 2>&1 | grep -qF "Settings" && "$MC" help docker 2>&1 | grep -qF "facade"; then
+    ok "help menu and help docker have their own content"
 else
-    bad "help menu"
+    bad "help menu / help docker"
 fi
-if ! "$MC" docker run x >"$tmp/gone" 2>&1 && grep -q "not part of this build" "$tmp/gone"; then
-    ok "a removed command (docker) says so instead of trying to run it"
+if ! "$MC" export x -o y >"$tmp/gone" 2>&1 && grep -q "not part of this build" "$tmp/gone"; then
+    ok "a removed command (export) says so instead of trying to run it"
 else
     bad "removed command" "$(cat "$tmp/gone")"
 fi
@@ -117,6 +117,41 @@ if command -v script >/dev/null 2>&1; then
     else
         bad "menu pty navigation" "rc=$rc"
     fi
+    # 9. catalog: a local JSON file, no network -> list, group filter, then the detail screen
+    cat >"$tmp/apps.json" <<'JSON'
+{ "version": 2, "apps": [
+  { "name": "Smoke App", "group": "base", "image": "alpine:3.19", "arch": "all", "size": "~3 MB", "ram": "32M",
+    "desc": "a fake entry used by smoke-ui.sh to check the catalog screen" },
+  { "name": "Smoke ML", "group": "dev", "image": "python:3.12-slim", "arch": "all", "size": "~130 MB", "ram": "256M",
+    "desc": "second entry in dev group, so group filtering can be verified" }
+] }
+JSON
+    # open Images -> Catalog -> right-arrow cycles group to [Base], then open first app detail
+    ( sleep 1; printf '4'; sleep 0.4; printf '\r'; sleep 0.5; printf '\033[C'; sleep 0.4; printf '\r'
+      sleep 0.8; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5; printf 'q'
+      sleep 0.5 ) \
+        | timeout 30 script -qec "MC_CATALOG_FILE=$tmp/apps.json $MC menu" /dev/null >"$tmp/tui3" 2>&1
+    rc=$?
+    if [ $rc -eq 0 ] && grep -aq "Catalog  -  ready images  \[All\]" "$tmp/tui3" \
+        && grep -aq "Catalog  -  ready images  \[Base\]" "$tmp/tui3" \
+        && grep -aq "Smoke App" "$tmp/tui3" && grep -aq "alpine:3.19" "$tmp/tui3" \
+        && grep -aq "Smoke ML" "$tmp/tui3"; then
+        ok "menu (pty): catalog lists v2 JSON, right-arrow filters group, detail shows image"
+    else
+        bad "menu pty catalog" "rc=$rc"
+    fi
+
+    # 9a. setup (pty): when store is empty, setup shows starter catalog and lets user skip cleanly
+    conf_cat="$tmp/etc/ui-cat.conf"
+    ( sleep 1; printf '0\n'; sleep 0.5 ) \
+        | timeout 25 script -qec "MC_UI_CONF=$conf_cat MC_IMG_BASE=$tmp/empty-store MC_CATALOG_FILE=$tmp/apps.json $MC setup" /dev/null >"$tmp/tui_setup" 2>&1
+    if grep -aq "Starter images (from catalog):" "$tmp/tui_setup" \
+        && grep -aq "Smoke ML" "$tmp/tui_setup"; then
+        ok "setup (pty): shows starter catalog choices when store is empty"
+    else
+        bad "setup pty catalog" "$(tail -n 5 "$tmp/tui_setup" 2>/dev/null)"
+    fi
+
     # 9b. enter/leave flow: a RUNNING container must offer the interactive shell
     st="$tmp/state/running1"; mkdir -p "$st"
     sleep 600 &
