@@ -163,7 +163,7 @@ static void ctx_fingerprint(const char *context, char *out, size_t n) {
 
 /* Copy src -> dst with cp -a (preserves modes/symlinks/xattrs best effort). */
 static int copy_path(const char *src, const char *dst) {
-    char *const av[] = { "/usr/bin/cp", "-a", (char *)src, (char *)dst, NULL };
+    char *const av[] = { "cp", "-a", (char *)src, (char *)dst, NULL };
     return run_wait(av);
 }
 
@@ -237,7 +237,10 @@ static void env_set(struct bstate *b, const char *kv) {
     for (int i = 0; i < b->nenv; i++) {
         size_t l = strchr(b->env[i], '=') - b->env[i] + 1;
         if (strncmp(b->env[i], kv, l) == 0) {
-            fmt_path(b->env[i], BUF_SIZE_LARGE, "%s", kv);
+            /* env[i] came from strdup: replacing it in place overflowed it
+             * whenever the new value was longer. */
+            char *nv = strdup(kv);
+            if (nv) { free(b->env[i]); b->env[i] = nv; }
             return;
         }
     }
@@ -308,13 +311,13 @@ static int do_copy(struct bstate *b, const char *context, const char *args, int 
 
     int dir_dst = (dst[strlen(dst) - 1] == '/') || n > 2;
     if (dir_dst) {
-        char *const mkd[] = { "/usr/bin/mkdir", "-p", dstfull, NULL };
+        char *const mkd[] = { "mkdir", "-p", dstfull, NULL };
         run_wait(mkd);
     } else {
         char parent[PATH_MAX];
         fmt_path(parent, sizeof parent, "%s", dstfull);
         char *sl = strrchr(parent, '/');
-        if (sl) { *sl = 0; char *const mkd[] = { "/usr/bin/mkdir", "-p", parent, NULL }; run_wait(mkd); }
+        if (sl) { *sl = 0; char *const mkd[] = { "mkdir", "-p", parent, NULL }; run_wait(mkd); }
     }
     for (int i = 0; i < n - 1; i++) {
         if (strstr(parts[i], "..")) { fprintf(stderr, "minicontainer: build: COPY source escapes context\n"); return -1; }
@@ -496,16 +499,36 @@ int do_build(int argc, char **argv) {
                     break;
                 }
             }
-            char *const cpa[] = { "/usr/bin/cp", "-a", src, b.rootfs, NULL };
+            char *const cpa[] = { "cp", "-a", src, b.rootfs, NULL };
             /* cp -a src rootfs copies src INTO rootfs; use src/. form */
             char srcslash[PATH_MAX];
             fmt_path(srcslash, sizeof srcslash, "%s/.", src);
-            char *const cpa2[] = { "/usr/bin/cp", "-a", srcslash, b.rootfs, NULL };
+            char *const cpa2[] = { "cp", "-a", srcslash, b.rootfs, NULL };
             (void)cpa;
             if (run_wait(cpa2) != 0) {
                 fprintf(stderr, "minicontainer: build: cannot copy base rootfs\n");
                 rc = 1;
                 break;
+            }
+            /* RUN sees the base image's ENV, as in Docker: golang puts `go` in
+             * PATH=/usr/local/go/bin:..., temurin sets JAVA_HOME. The built image
+             * keeps them too (its env file is written from b.env). */
+            {
+                char ep[PATH_MAX];
+                fmt_path(ep, sizeof ep, "%s/images/%s/env", img_base(), name);
+                int efd = open(ep, O_RDONLY | O_CLOEXEC);
+                if (efd >= 0) {
+                    static char eb[BUF_SIZE_HUGE];
+                    ssize_t en = read(efd, eb, sizeof eb - 1);
+                    close(efd);
+                    for (ssize_t k = 0; en > 0 && k < en; ) {
+                        eb[en] = 0;
+                        char *kv = eb + k;
+                        size_t kl = strlen(kv);
+                        if (kl && strchr(kv, '=') && kv[0] != '=') env_set(&b, kv);
+                        k += (ssize_t)kl + 1;
+                    }
+                }
             }
             if (b.base_man) { mc_manifest_free(b.base_man); b.base_man = NULL; }
 	fmt_path(b.base_ref, sizeof b.base_ref, "%s", basev);
@@ -555,7 +578,7 @@ int do_build(int argc, char **argv) {
             fmt_path(b.workdir, sizeof b.workdir, "%s", v);
             char full[PATH_MAX];
             fmt_path(full, sizeof full, "%s%s", b.rootfs, v);
-            char *const mkd[] = { "/usr/bin/mkdir", "-p", full, NULL };
+            char *const mkd[] = { "mkdir", "-p", full, NULL };
             run_wait(mkd);
             printf("build: WORKDIR %s\n", v);
             continue;
@@ -581,10 +604,10 @@ int do_build(int argc, char **argv) {
             int hit = (!no_cache && !is_delete && access(ckey, F_OK) == 0);
             if (hit) {
                 printf("build: RUN %s  [cache]\n", cmd);
-                char *const cpa[] = { "/usr/bin/cp", "-a", ckey, b.rootfs, NULL };
+                char *const cpa[] = { "cp", "-a", ckey, b.rootfs, NULL };
                 char srcslash[PATH_MAX];
                 fmt_path(srcslash, sizeof srcslash, "%s/.", ckey);
-                char *const cpa2[] = { "/usr/bin/cp", "-a", srcslash, b.rootfs, NULL };
+                char *const cpa2[] = { "cp", "-a", srcslash, b.rootfs, NULL };
                 (void)cpa;
                 if (run_wait(cpa2) != 0) { fprintf(stderr, "minicontainer: build: cache copy failed\n"); rc = 1; break; }
                 continue;
@@ -603,11 +626,11 @@ int do_build(int argc, char **argv) {
             if (!no_cache && !is_delete) {
                 char parent[PATH_MAX];
                 fmt_path(parent, sizeof parent, "%s/build-cache", img_base());
-                char *const mkd[] = { "/usr/bin/mkdir", "-p", parent, NULL };
+                char *const mkd[] = { "mkdir", "-p", parent, NULL };
                 run_wait(mkd);
                 char tmpc[PATH_MAX];
                 fmt_path(tmpc, sizeof tmpc, "%s/.tmp-%d", parent, (int)getpid());
-                char *const rav[] = { "/usr/bin/rm", "-rf", tmpc, NULL };
+                char *const rav[] = { "rm", "-rf", tmpc, NULL };
                 run_wait(rav);
                 if (copy_path(b.rootfs, tmpc) == 0) rename(tmpc, ckey);
             }
@@ -637,7 +660,7 @@ int do_build(int argc, char **argv) {
     }
     fclose(df);
     if (rc != 0 || !have_base) {
-        char *const rav[] = { "/usr/bin/rm", "-rf", work, NULL };
+        char *const rav[] = { "rm", "-rf", work, NULL };
         run_wait(rav);
 		mc_manifest_free(b.base_man);
 	return rc ? rc : 1;
@@ -653,12 +676,12 @@ int do_build(int argc, char **argv) {
     char dir[PATH_MAX], rootfs[PATH_MAX];
     fmt_path(dir, sizeof dir, "%s/images/%s", img_base(), name);
     fmt_path(rootfs, sizeof rootfs, "%s/rootfs", dir);
-    char *const rav[] = { "/usr/bin/rm", "-rf", dir, NULL };
+    char *const rav[] = { "rm", "-rf", dir, NULL };
     run_wait(rav);
-    char *const mkd[] = { "/usr/bin/mkdir", "-p", dir, NULL };
+    char *const mkd[] = { "mkdir", "-p", dir, NULL };
     if (run_wait(mkd) != 0) {
 		fprintf(stderr, "minicontainer: build: cannot store image: %s\n", strerror(errno));
-		char *const rw[] = { "/usr/bin/rm", "-rf", work, NULL };
+		char *const rw[] = { "rm", "-rf", work, NULL };
 		run_wait(rw);
 		mc_manifest_free(b.base_man);
 		return 1;
@@ -667,9 +690,9 @@ int do_build(int argc, char **argv) {
 		struct mc_manifest *fin = NULL;
 		if (mc_manifest_build(b.rootfs, &fin) < 0) {
 			fprintf(stderr, "minicontainer: build: cannot snapshot final rootfs\n");
-			char *const rd[] = { "/usr/bin/rm", "-rf", dir, NULL };
+			char *const rd[] = { "rm", "-rf", dir, NULL };
 			run_wait(rd);
-			char *const rw[] = { "/usr/bin/rm", "-rf", work, NULL };
+			char *const rw[] = { "rm", "-rf", work, NULL };
 			run_wait(rw);
 			mc_manifest_free(b.base_man);
 			return 1;
@@ -680,9 +703,9 @@ int do_build(int argc, char **argv) {
 		mc_manifest_free(fin);
 		if (drc != 0) {
 			fprintf(stderr, "minicontainer: build: cannot write delta\n");
-			char *const rd[] = { "/usr/bin/rm", "-rf", dir, NULL };
+			char *const rd[] = { "rm", "-rf", dir, NULL };
 			run_wait(rd);
-			char *const rw[] = { "/usr/bin/rm", "-rf", work, NULL };
+			char *const rw[] = { "rm", "-rf", work, NULL };
 			run_wait(rw);
 			mc_manifest_free(b.base_man);
 			return 1;
@@ -690,12 +713,12 @@ int do_build(int argc, char **argv) {
 	}
 	if (rename(b.rootfs, rootfs) < 0) {
         fprintf(stderr, "minicontainer: build: cannot store image: %s\n", strerror(errno));
-        char *const rw[] = { "/usr/bin/rm", "-rf", work, NULL };
+        char *const rw[] = { "rm", "-rf", work, NULL };
         run_wait(rw);
         return 1;
     }
     {
-        char *const rw[] = { "/usr/bin/rm", "-rf", work, NULL };
+        char *const rw[] = { "rm", "-rf", work, NULL };
         run_wait(rw);
     }
 
@@ -737,9 +760,8 @@ int do_build(int argc, char **argv) {
 	}
     write_file(meta, line2);
 
-    /* config.json: OCI-style config, so save/load/export keep CMD and ENV.
-     * Without it "minicontainer save" failed outright on every image built
-     * here (found by build/test-claims.sh C1). */
+    /* config.json: OCI-style config, so the image keeps its CMD and ENV in the
+     * same shape a pulled image has. */
     {
         char cfg[BUF_SIZE_HUGE];
         size_t co = 0;

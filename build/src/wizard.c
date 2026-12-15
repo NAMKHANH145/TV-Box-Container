@@ -1,5 +1,6 @@
-/* wizard.c - hoi vai cau de tao lenh run, khong can nho flag. */
+/* wizard.c - ask a few questions to run a container, no flags to memorise. */
 #include "common.h"
+#include "jsmn.h"
 #include <sys/stat.h>
 
 #define WIZ_NAME_LEN 64
@@ -111,18 +112,72 @@ static int wiz_valid_name(const char *s) {
     return 1;
 }
 
+static int wiz_load_catalog(char refs[][72], char names[][48], char groups[][16],
+                            char sizes[][16], int max) {
+    const char *p = getenv("MC_CATALOG_FILE");
+    char alt[PATH_MAX];
+    if (!p || !*p) {
+        if (access("/var/lib/minicontainer/catalog.json", R_OK) == 0) {
+            p = "/var/lib/minicontainer/catalog.json";
+        } else {
+            const char *h = getenv("HOME");
+            snprintf(alt, sizeof alt, "%s/.cache/minicontainer/catalog.json", h && *h ? h : "/tmp");
+            p = alt;
+        }
+    }
+    char *js = NULL;
+    struct jsmntok *tok = NULL;
+    int nt = 0;
+    if (json_parse_file(p, &js, &tok, &nt) < 0) return 0;
+    int arr = json_obj_get(js, tok, 0, "apps");
+    int n = (arr >= 0 && tok[arr].type == JSMN_ARRAY) ? tok[arr].size : 0;
+    if (n > max) n = max;
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        int o = json_arr_nth(tok, arr, i);
+        if (o < 0) continue;
+        int ti = json_obj_get(js, tok, o, "image");
+        if (ti < 0) continue;
+        json_tok_copy(js, &tok[ti], refs[k], 72);
+        if (!refs[k][0]) continue;
+        int tn = json_obj_get(js, tok, o, "name");
+        int tg = json_obj_get(js, tok, o, "group");
+        int ts = json_obj_get(js, tok, o, "size");
+        if (tn >= 0) json_tok_copy(js, &tok[tn], names[k], 48); else names[k][0] = 0;
+        if (tg >= 0) json_tok_copy(js, &tok[tg], groups[k], 16); else groups[k][0] = 0;
+        if (ts >= 0) json_tok_copy(js, &tok[ts], sizes[k], 16); else sizes[k][0] = 0;
+        k++;
+    }
+    json_free(js, tok);
+    return k;
+}
+
 static int ask_image(char *out, size_t n) {
     printf("\n[1/7] Image\n");
     do_images(0);
+    char crefs[24][72], cnames[24][48], cgroups[24][16], csizes[24][16];
+    int ncat = wiz_load_catalog(crefs, cnames, cgroups, csizes, 24);
+    if (ncat > 0) {
+        printf("\nStarter images (type a number 1-%d, or an image name/ref):\n", ncat);
+        for (int i = 0; i < ncat; i++)
+            printf("  %2d) [%-4s] %-22s %-25s %s\n", i + 1,
+                   cgroups[i][0] ? cgroups[i] : "-", cnames[i], crefs[i], csizes[i]);
+    }
     for (;;) {
         char ref[WIZ_LINE], alias[WIZ_NAME_LEN];
-        if (ask("Image (a name from the table, or a ref to pull)", "", ref, sizeof ref) < 0) return -1;
+        if (ask("Image (store name, catalog number, or ref to pull)", "", ref, sizeof ref) < 0) return -1;
         if (!ref[0]) continue;
+        if (ncat > 0) {
+            char *end = NULL;
+            long idx = strtol(ref, &end, 10);
+            if (end && *end == 0 && idx >= 1 && idx <= ncat)
+                copy_trunc(ref, sizeof ref, crefs[idx - 1]);
+        }
         if (image_exists(ref)) { copy_trunc(out, n, ref); return 0; }
         norm_ref(ref, alias, sizeof alias);
         if (image_exists(alias)) { copy_trunc(out, n, alias); return 0; }
         printf("  Image '%s' is not in the store yet.\n", ref);
-        if (!ask_yesno("  Pull ngay?", 1)) continue;
+        if (!ask_yesno("  Pull it now?", 1)) continue;
         char *pargv[] = { "minicontainer", "pull", ref, NULL };
         if (do_pull(3, pargv) != 0) { printf("  Pull failed.\n"); return -1; }
         if (!image_exists(alias)) {

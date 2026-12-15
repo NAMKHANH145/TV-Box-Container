@@ -56,6 +56,11 @@ if "$MC" help menu 2>&1 | grep -qF "Settings" && "$MC" help docker 2>&1 | grep -
 else
     bad "help menu / help docker"
 fi
+if ! "$MC" export x -o y >"$tmp/gone" 2>&1 && grep -q "not part of this build" "$tmp/gone"; then
+    ok "a removed command (export) says so instead of trying to run it"
+else
+    bad "removed command" "$(cat "$tmp/gone")"
+fi
 
 # 4. menu khi khong co TTY: bao ro va chi sang lenh khac
 out=$("$MC" menu </dev/null 2>&1)
@@ -112,28 +117,41 @@ if command -v script >/dev/null 2>&1; then
     else
         bad "menu pty navigation" "rc=$rc"
     fi
-    # 9. catalog: a local JSON file, no network -> list, then the detail screen
+    # 9. catalog: a local JSON file, no network -> list, group filter, then the detail screen
     cat >"$tmp/apps.json" <<'JSON'
-{ "version": 1, "apps": [
-  { "name": "Smoke App", "image": "alpine:3.19", "arch": "all", "size": "~3 MB",
+{ "version": 2, "apps": [
+  { "name": "Smoke App", "group": "base", "image": "alpine:3.19", "arch": "all", "size": "~3 MB", "ram": "32M",
     "desc": "a fake entry used by smoke-ui.sh to check the catalog screen" },
-  { "name": "Smoke Web", "image": "nginx:1.25-alpine", "arch": "all", "size": "~25 MB",
-    "desc": "second entry, so the list has more than one row" }
+  { "name": "Smoke ML", "group": "dev", "image": "python:3.12-slim", "arch": "all", "size": "~130 MB", "ram": "256M",
+    "desc": "second entry in dev group, so group filtering can be verified" }
 ] }
 JSON
-    # open Images -> Catalog -> the first app's detail, then walk back out (no pull)
-    ( sleep 1; printf '4'; sleep 0.4; printf '\r'; sleep 0.5; printf '\r'
+    # open Images -> Catalog -> right-arrow cycles group to [Base], then open first app detail
+    ( sleep 1; printf '4'; sleep 0.4; printf '\r'; sleep 0.5; printf '\033[C'; sleep 0.4; printf '\r'
       sleep 0.8; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5; printf 'q'
       sleep 0.5 ) \
         | timeout 30 script -qec "MC_CATALOG_FILE=$tmp/apps.json $MC menu" /dev/null >"$tmp/tui3" 2>&1
     rc=$?
-    if [ $rc -eq 0 ] && grep -aq "Catalog  -  ready images" "$tmp/tui3" \
+    if [ $rc -eq 0 ] && grep -aq "Catalog  -  ready images  \[All\]" "$tmp/tui3" \
+        && grep -aq "Catalog  -  ready images  \[Base\]" "$tmp/tui3" \
         && grep -aq "Smoke App" "$tmp/tui3" && grep -aq "alpine:3.19" "$tmp/tui3" \
-        && grep -aq "Smoke Web" "$tmp/tui3"; then
-        ok "menu (pty): catalog lists the local JSON, first entry shows its image"
+        && grep -aq "Smoke ML" "$tmp/tui3"; then
+        ok "menu (pty): catalog lists v2 JSON, right-arrow filters group, detail shows image"
     else
         bad "menu pty catalog" "rc=$rc"
     fi
+
+    # 9a. setup (pty): when store is empty, setup shows starter catalog and lets user skip cleanly
+    conf_cat="$tmp/etc/ui-cat.conf"
+    ( sleep 1; printf '0\n'; sleep 0.5 ) \
+        | timeout 25 script -qec "MC_UI_CONF=$conf_cat MC_IMG_BASE=$tmp/empty-store MC_CATALOG_FILE=$tmp/apps.json $MC setup" /dev/null >"$tmp/tui_setup" 2>&1
+    if grep -aq "Starter images (from catalog):" "$tmp/tui_setup" \
+        && grep -aq "Smoke ML" "$tmp/tui_setup"; then
+        ok "setup (pty): shows starter catalog choices when store is empty"
+    else
+        bad "setup pty catalog" "$(tail -n 5 "$tmp/tui_setup" 2>/dev/null)"
+    fi
+
     # 9b. enter/leave flow: a RUNNING container must offer the interactive shell
     st="$tmp/state/running1"; mkdir -p "$st"
     sleep 600 &
@@ -316,15 +334,17 @@ JSON
     else
         bad "menu pty ref mapping" "rc=$rc"
     fi
-    # 20. volume: open /bin, use it, and the form stores HOST:CONTAINER
+    # 20. volume: open the first directory under / (usually bin/; /app or other
+    # names on some hosts sort first), use it, and the form stores HOST:CONTAINER
+    first=$(for d in /*/; do basename "$d"; done | LC_ALL=C sort | head -1)
     ( sleep 1; printf '2'; sleep 0.8
       printf '\033[B\033[B\033[B\033[B\033[B\033[B'; sleep 0.5; printf '\r'; sleep 0.8
-      printf '\033[B'; sleep 0.4; printf '\r'; sleep 0.8     # open bin/
-      printf '\033[B'; sleep 0.4; printf '\r'; sleep 0.8     # [ Use /bin ]
+      printf '\033[B'; sleep 0.4; printf '\r'; sleep 0.8     # open the first directory
+      printf '\033[B'; sleep 0.4; printf '\r'; sleep 0.8     # [ Use /<first> ]
       printf '\033'; sleep 0.5; printf 'q' ) \
         | timeout 30 script -qec "MC_UI_CONF=$conf2 MC_IMG_BASE=$tmp/store2 MC_STATE_BASE=$tmp/empty $MC menu" /dev/null >"$tmp/tui15" 2>&1
     rc=$?
-    if [ $rc -eq 0 ] && grep -aq "volume     /bin:/bin" "$tmp/tui15"; then
+    if [ $rc -eq 0 ] && grep -aqF "volume     /$first:/$first" "$tmp/tui15"; then
         ok "menu (pty): volume picker stores HOST:CONTAINER for -v"
     else
         bad "menu pty volume value" "rc=$rc"
@@ -357,8 +377,10 @@ JSON
 
     # 21b. A whole-rootfs bundle from another architecture is refused, and the
     #      message names the portable bundle (no emulation in this build).
+    mc_arch=$($MC --version 2>/dev/null | sed -n 's/.*(\([^,]*\),.*/\1/p' | head -1)
+    [ -n "$mc_arch" ] || mc_arch=$(uname -m)
     foreign=aarch64
-    [ "$(uname -m)" = "aarch64" ] && foreign=x86_64
+    [ "$mc_arch" = "aarch64" ] && foreign=x86_64
     bx="$tmp/xbundle"; mkdir -p "$bx/container/rootfs/bin"
     printf 'rootfs=/nowhere\nimage=busybox-latest\nnet=host\n' >"$bx/container/config"
     printf '/bin/sh\000-i\000' >"$bx/container/argv"
@@ -405,8 +427,8 @@ JSON
       printf 'q'; sleep 0.5; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5 ) \
         | timeout 30 script -qec "$MC menu" /dev/null >"$tmp/tui18" 2>&1
     rc=$?
-    if [ $rc -eq 0 ] && grep -aq "lines 1-16 of 22" "$tmp/tui18" \
-        && grep -aq "lines 7-22 of 22" "$tmp/tui18" && grep -aq "b - up" "$tmp/tui18"; then
+    if [ $rc -eq 0 ] && grep -aq "lines 1-16 of 20" "$tmp/tui18" \
+        && grep -aq "lines 5-20 of 20" "$tmp/tui18" && grep -aq "b - up" "$tmp/tui18"; then
         ok "menu (pty): Help pages show 'lines X-Y of N' and space moves down"
     else
         bad "menu pty help paging" "rc=$rc"
@@ -414,7 +436,6 @@ JSON
 else
     note "menu pty (no 'script' command to create a pty)"
     note "menu pty navigation (no 'script' command)"
-    note "menu pty catalog (no 'script' command)"
 fi
 
 printf "\nTOTAL: %d PASS / %d FAIL / %d SKIP\n" "$pass" "$fail" "$skip"

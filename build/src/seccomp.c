@@ -1,6 +1,7 @@
 /* seccomp.c — BPF viet tay (khong libseccomp).
  * default: deny-list 21 syscall nguy hiem (EPERM).
  * strict:  allow-list ~120 syscall (SECCOMP_RET_ERRNO|EPERM cho cai khac).
+ * profile: mot file seccomp OCI (vd default.json cua Docker).
  * Cai SAU setup, TRUOC execvp. */
 #include "common.h"
 #include <sys/syscall.h>
@@ -1109,3 +1110,4 @@ int seccomp_install_profile(const char *path) {
 #else
 #error "minicontainer: unsupported architecture for strict seccomp filter"
 #endif
+

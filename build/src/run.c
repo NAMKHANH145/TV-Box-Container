@@ -523,13 +523,11 @@ int do_run(struct cfg *c) {
             }
         }
 
-        journal_event("container start id=%s pid=%d", id, (int)child);
         printf("%s\n", id);
         free(stack);
         return 0;
     }
 
-    journal_event("container start pid=%d", (int)child);
     int status = 0;
     int disk_killed = wait_child(child, &status, disk_limit, disk_base,
                                  c->rootfs, cgdir, c->health_cmd);
@@ -541,8 +539,6 @@ int do_run(struct cfg *c) {
     if (g_stop_sig) cgroup_kill(cgdir);
     cgroup_cleanup(c, cgdir);
     if (have_bc) bridge_teardown(child, c->publish, c->npublish);
-    journal_event("container exit pid=%d status=%d", (int)child,
-                  WIFEXITED(status) ? WEXITSTATUS(status) : -1);
     free(stack);
     if (g_stop_sig) return EXIT_SIGNAL_BASE + g_stop_sig;
     if (disk_killed) return EXIT_SIGNAL_BASE + SIGKILL;
@@ -623,7 +619,7 @@ static void rm_after_keeper(const char *dir, pid_t child) {
     }
     static const char *const files[] = {
         "pid", "cgdir", "cmd", "rootfs", "ip", "publish", "watchdog",
-        "restart_pid", "seccomp", "config", "argv", "disk_exceeded", "health_failed"
+        "restart_pid", "seccomp", "config", "argv", "env", "disk_exceeded", "health_failed"
     };
     for (size_t i = 0; i < sizeof files / sizeof files[0]; i++)
         if (fmt_path(f, sizeof f, "%s/%s", dir, files[i]) == 0) unlink(f);

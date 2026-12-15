@@ -26,7 +26,14 @@
 #define UI_CONF_DEFAULT "/etc/minicontainer/ui.conf"
 #define UI_LINE 256
 #define UI_ITEMS 24
+#define UI_MENU_MAX 160   /* rows ui_menu_ex() can scroll through */
+#define UI_DIR_MAX 150    /* sub-directories the volume picker lists */
 #define UI_FIELDS 12
+#define ARRAY_LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))
+#define UI_PAGE(title, ...) do { \
+    const char *const _pg[] = { __VA_ARGS__ }; \
+    ui_text_page((title), _pg, ARRAY_LEN(_pg)); \
+} while (0)
 
 static struct termios ui_orig;
 static int ui_raw_on;
@@ -182,11 +189,11 @@ static void ui_body_end(int used, const char *hint, const char *keys) {
 static const char *UI_KEYS = "up/down - move    enter - choose    esc - back";
 static const char *UI_KEYS_FORM = "up/down - field    left/right - change    enter - edit    esc - back";
 
-/* One list screen. Returns the chosen index, -1 for back/quit, or -2 when the
- * `s` shortcut is enabled and pressed (the Containers list uses it for "shell"). */
+/* One list screen. Returns the chosen index, -1 for back/quit, -2 when `s`
+ * (allow_s & 1) is pressed, or -3/-4 for left/right when (allow_s & 2). */
 static int ui_menu_ex(const char *title, const char *const *label, const char *const *help,
                       int n, int *selp, const char *keys, const char *status, int allow_s) {
-    if (n > UI_ITEMS) n = UI_ITEMS;
+    if (n > UI_MENU_MAX) n = UI_MENU_MAX;
     if (n <= 0) return -1;
     int sel = *selp;
     if (sel < 0 || sel >= n) sel = 0;
@@ -214,7 +221,9 @@ static int ui_menu_ex(const char *title, const char *const *label, const char *c
         int k = ui_key();
         *selp = sel;
         if (k == 'q' || k == 0) return -1;
-        if (k == 's' && allow_s) return -2;
+        if (k == 's' && (allow_s & 1)) return -2;
+        if (k == 'L' && (allow_s & 2)) return -3;
+        if (k == 'R' && (allow_s & 2)) return -4;
         if (k == 'U') sel = (sel + n - 1) % n;
         else if (k == 'D') sel = (sel + 1) % n;
         else if (k == '\r') return sel;
@@ -579,6 +588,7 @@ static int ui_pick_port(char *value, size_t vlen);
 static int ui_pick_dir(char *value, size_t vlen);
 static int ui_pick_command(char *value, size_t vlen);
 static void ui_act_images(struct ui_cfg *c);
+static void ui_act_catalog(struct ui_cfg *c);
 
 /* Publishing needs --net=bridge. Keep the two rows consistent while editing:
  * choosing a port switches the network, and switching away clears the port. */
@@ -829,11 +839,11 @@ static int ui_pick_image(char *value, size_t vlen) {
     for (;;) {
         char names[UI_ITEMS][64], archs[UI_ITEMS][16];
         int nimg = ui_list_images(names, archs, UI_ITEMS);
-        static char row[UI_ITEMS + 2][UI_LINE];
-        static const char *rows[UI_ITEMS + 2];
-        static const char *helps[UI_ITEMS + 2];
-        static const char *vals[UI_ITEMS + 2];
-        int n = 0, cur = -1, more;
+        static char row[UI_ITEMS + 3][UI_LINE];
+        static const char *rows[UI_ITEMS + 3];
+        static const char *helps[UI_ITEMS + 3];
+        static const char *vals[UI_ITEMS + 3];
+        int n = 0, cur = -1, more, cat;
         char alt[64] = "";
         int in_store = 0;
         for (int i = 0; i < nimg; i++) if (!strcmp(names[i], value)) in_store = 1;
@@ -866,6 +876,11 @@ static int ui_pick_image(char *value, size_t vlen) {
         helps[n] = "opens Images; the list here is refreshed when you come back";
         vals[n] = NULL;
         n++;
+        cat = n;
+        rows[n] = "Browse catalog  (pick & pull a ready image)";
+        helps[n] = "filter starter images by purpose (base/web/iot/data/dev) and pull one";
+        vals[n] = NULL;
+        n++;
         char status[64];
         ui_status(status, sizeof status);
         int sel = cur >= 0 ? cur : 0;
@@ -874,6 +889,13 @@ static int ui_pick_image(char *value, size_t vlen) {
         if (r < 0) return -1;
         if (sel == more) {
             if (ui_cfg_ptr) ui_act_images(ui_cfg_ptr);
+            continue;
+        }
+        if (sel == cat) {
+            if (ui_cfg_ptr) {
+                ui_act_catalog(ui_cfg_ptr);
+                snprintf(value, vlen, "%s", ui_cfg_ptr->image);
+            }
             continue;
         }
         snprintf(value, vlen, "%s", vals[sel]);
@@ -948,11 +970,14 @@ static int ui_pick_dir(char *value, size_t vlen) {
             snprintf(cur, sizeof cur, "%s", tmp);
     }
     for (;;) {
-        static char row[UI_ITEMS + 4][UI_LINE];
-        static const char *rows[UI_ITEMS + 4];
-        static const char *helps[UI_ITEMS + 4];
-        static char paths[UI_ITEMS + 4][PATH_MAX];
-        int act[UI_ITEMS + 4];                 /* 0 none, 1 use, 2 up, 3 open */
+        /* Sized for a full directory, not for one screen: ui_menu scrolls, and
+         * a list cut at 21 entries *before* sorting used to drop folders such as
+         * /bin or /srv depending on readdir() order. */
+        static char row[UI_DIR_MAX + 4][UI_LINE];
+        static const char *rows[UI_DIR_MAX + 4];
+        static const char *helps[UI_DIR_MAX + 4];
+        static char paths[UI_DIR_MAX + 4][PATH_MAX];
+        int act[UI_DIR_MAX + 4];               /* 0 none, 1 use, 2 up, 3 open */
         int n = 0;
         snprintf(row[n], UI_LINE, "(none)  no extra directory");
         rows[n] = row[n];
@@ -975,18 +1000,19 @@ static int ui_pick_dir(char *value, size_t vlen) {
             n++;
         }
         /* readdir order is arbitrary; sort so the rows never jump. */
-        char names[UI_ITEMS][256];
-        int nd = 0;
+        static char names[UI_DIR_MAX][256];
+        int nd = 0, more = 0;
         DIR *d = opendir(cur);
         int readable = d != NULL;
         if (d) {
             struct dirent *e;
-            while ((e = readdir(d)) && nd < UI_ITEMS - 3) {
+            while ((e = readdir(d))) {
                 if (e->d_name[0] == '.') continue;
                 char full[PATH_MAX];
                 struct stat st;
                 if (fmt_path(full, sizeof full, "%s/%s", cur, e->d_name) < 0) continue;
                 if (stat(full, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+                if (nd >= UI_DIR_MAX) { more++; continue; }
                 snprintf(names[nd], sizeof names[nd], "%s", e->d_name);
                 nd++;
             }
@@ -1002,7 +1028,7 @@ static int ui_pick_dir(char *value, size_t vlen) {
             }
             snprintf(names[j + 1], sizeof names[0], "%s", tn);
         }
-        for (int i = 0; i < nd && n < UI_ITEMS + 3; i++) {
+        for (int i = 0; i < nd && n < UI_DIR_MAX + 3; i++) {
             snprintf(row[n], UI_LINE, "%s/", names[i]);
             rows[n] = row[n];
             helps[n] = "open this directory";
@@ -1010,7 +1036,15 @@ static int ui_pick_dir(char *value, size_t vlen) {
             act[n] = 3;
             n++;
         }
-        if (!readable) {
+        if (more && n < UI_DIR_MAX + 4) {
+            snprintf(row[n], UI_LINE, "(%d more not shown - use the CLI: -v HOST:CONTAINER)", more);
+            rows[n] = row[n];
+            helps[n] = "this directory has too many sub-directories for one list";
+            paths[n][0] = 0;
+            act[n] = 2;
+            n++;
+        }
+        if (!readable && n < UI_DIR_MAX + 4) {
             snprintf(row[n], UI_LINE, "(cannot read %s)", cur);
             rows[n] = row[n];
             helps[n] = "permission denied - go up and pick another one";
@@ -1753,7 +1787,7 @@ static void ui_enter_container(const char *id, const char *note) {
 }
 
 /* ---- catalog: a JSON list of ready images, fetched once and cached ---- */
-struct ui_app { char name[48], image[72], arch[24], size[16], desc[200]; };
+struct ui_app { char name[48], group[16], image[72], arch[24], size[16], ram[12], desc[200]; };
 
 static const char *ui_catalog_path(void) {
     const char *p = getenv("MC_CATALOG_FILE");
@@ -1785,7 +1819,7 @@ static int ui_catalog_load(struct ui_app *apps, int max, int refresh, char *msg,
         if (slash) { *slash = 0; ui_mkdir_p(mp); }
         char tmp[PATH_MAX], err[256] = "";
         snprintf(tmp, sizeof tmp, "%s.tmp", path);
-        char *c[] = { (char *)"/usr/bin/curl", (char *)"-fsSL", (char *)"--max-time", (char *)"12",
+        char *c[] = { (char *)"curl", (char *)"-fsSL", (char *)"--max-time", (char *)"12",
                       (char *)"-o", tmp, (char *)ui_catalog_url(), NULL };
         if (run_capture(c, err, sizeof err) == 0) {
             rename(tmp, path);
@@ -1819,14 +1853,15 @@ static int ui_catalog_load(struct ui_app *apps, int max, int refresh, char *msg,
         memset(a, 0, sizeof *a);
         int t;
         if ((t = json_obj_get(js, tok, o, "name")) >= 0) json_tok_copy(js, &tok[t], a->name, sizeof a->name);
+        if ((t = json_obj_get(js, tok, o, "group")) >= 0) json_tok_copy(js, &tok[t], a->group, sizeof a->group);
         if ((t = json_obj_get(js, tok, o, "image")) >= 0) json_tok_copy(js, &tok[t], a->image, sizeof a->image);
         if ((t = json_obj_get(js, tok, o, "arch")) >= 0) json_tok_copy(js, &tok[t], a->arch, sizeof a->arch);
         if ((t = json_obj_get(js, tok, o, "size")) >= 0) json_tok_copy(js, &tok[t], a->size, sizeof a->size);
+        if ((t = json_obj_get(js, tok, o, "ram")) >= 0) json_tok_copy(js, &tok[t], a->ram, sizeof a->ram);
         if ((t = json_obj_get(js, tok, o, "desc")) >= 0) json_tok_copy(js, &tok[t], a->desc, sizeof a->desc);
         if (!a->image[0]) { a->name[0] = 0; apps[i].arch[0] = 0; }
     }
     json_free(js, tok);
-    /* compact out entries without an image */
     int k = 0;
     for (int i = 0; i < n; i++) if (apps[i].image[0]) apps[k++] = apps[i];
     snprintf(msg, msgn, "%d apps (%s) - %s", k, src, path);
@@ -1847,11 +1882,15 @@ static int ui_image_installed(const char *ref) {
 }
 
 static void ui_act_catalog(struct ui_cfg *c) {
+    static const char *const grps[] = { "all", "base", "web", "iot", "data", "dev" };
+    static const char *const gnames[] = { "All", "Base", "Web", "IoT", "Data", "Dev/ML" };
+    const int ngrp = ARRAY_LEN(grps);
     static struct ui_app apps[UI_ITEMS];
     static char row[UI_ITEMS][UI_LINE];
-    const char *rows[UI_ITEMS];
+    const char *rows[UI_ITEMS], *helps[UI_ITEMS];
+    int map[UI_ITEMS];
     char msg[256] = "";
-    int sel = 0;
+    int sel = 0, gidx = 0;
     for (;;) {
         int n = ui_catalog_load(apps, UI_ITEMS, 0, msg, sizeof msg);
         char status[64];
@@ -1859,35 +1898,47 @@ static void ui_act_catalog(struct ui_cfg *c) {
         if (n <= 0) {
             char hint[300];
             snprintf(hint, sizeof hint, "%s", msg);
-            ui_text_page("Catalog", (const char *const[]){
-                             "",
-                             "  The catalog is a JSON list of ready images: name, image ref,",
-                             "  size and one line about what it is for. It is downloaded once and",
-                             "  kept on disk, so this screen also works offline afterwards.",
-                             "",
-                             hint,
-                             "",
-                             "  Point it somewhere else with environment variables:",
-                             "    MC_CATALOG_URL=https://.../apps.json     (fetch from here)",
-                             "    MC_CATALOG_FILE=/path/apps.json          (use this file as is)",
-                             "",
-                             "  In the repo: catalog/apps.json",
-                             "",
-                             "  Pulling still works the old way: Images -> Pull an image from a registry.",
-                         }, 17);
+            UI_PAGE("Catalog",
+                "",
+                "  The catalog is a JSON list of ready images: name, image ref,",
+                "  size and one line about what it is for. It is downloaded once and",
+                "  kept on disk, so this screen also works offline afterwards.",
+                "",
+                hint,
+                "",
+                "  Point it somewhere else with environment variables:",
+                "    MC_CATALOG_URL=https://.../apps.json     (fetch from here)",
+                "    MC_CATALOG_FILE=/path/apps.json          (use this file as is)",
+                "",
+                "  In the repo: catalog/apps.json",
+                "",
+                "  Pulling still works the old way: Images -> Pull an image from a registry.");
             return;
         }
+        int nf = 0;
         for (int i = 0; i < n; i++) {
-            snprintf(row[i], UI_LINE, "%-22s %-26s %s%s", apps[i].name, apps[i].image, apps[i].size,
-                     ui_image_installed(apps[i].image) ? "  (installed)" : "");
-            rows[i] = row[i];
+            if (gidx > 0 && strcmp(apps[i].group, grps[gidx]) != 0) continue;
+            snprintf(row[nf], UI_LINE, "%-22s %-26s %-7s%s", apps[i].name, apps[i].image,
+                     apps[i].size, ui_image_installed(apps[i].image) ? "  (installed)" : "");
+            rows[nf] = row[nf];
+            helps[nf] = apps[i].desc[0] ? apps[i].desc : apps[i].image;
+            map[nf] = i;
+            nf++;
         }
-        int r = ui_menu("Catalog  -  ready images", rows, NULL, n, &sel, UI_KEYS, status);
+        if (nf == 0 && gidx != 0) { gidx = 0; sel = 0; continue; }
+        char title[96];
+        snprintf(title, sizeof title, "Catalog  -  ready images  [%s]", gnames[gidx]);
+        int r = ui_menu_ex(title, rows, helps, nf, &sel,
+                           "up/down - move   left/right - group   enter - choose   esc - back",
+                           status, 2);
+        if (r == -3) { gidx = (gidx + ngrp - 1) % ngrp; sel = 0; continue; }
+        if (r == -4) { gidx = (gidx + 1) % ngrp; sel = 0; continue; }
         if (r < 0) return;
+        int idx = map[r];
 
-        char about[3][UI_LINE], size_l[32], arch_l[32];
-        {   /* wrap the one-line description over up to three rows */
-            const char *p2 = apps[r].desc;
+        char about[3][UI_LINE], size_l[32], arch_l[32], ram_l[16];
+        {
+            const char *p2 = apps[idx].desc;
             for (int li = 0; li < 3; li++) {
                 about[li][0] = 0;
                 if (!*p2) continue;
@@ -1903,21 +1954,23 @@ static void ui_act_catalog(struct ui_cfg *c) {
                 while (*p2 == ' ') p2++;
             }
         }
-        snprintf(size_l, sizeof size_l, "%s", apps[r].size[0] ? apps[r].size : "unknown");
-        snprintf(arch_l, sizeof arch_l, "%s", apps[r].arch[0] ? apps[r].arch : "all");
+        snprintf(size_l, sizeof size_l, "%s", apps[idx].size[0] ? apps[idx].size : "unknown");
+        snprintf(arch_l, sizeof arch_l, "%s", apps[idx].arch[0] ? apps[idx].arch : "all");
+        snprintf(ram_l, sizeof ram_l, "%s", apps[idx].ram[0] ? apps[idx].ram : c->ram);
         struct uifield f[] = {
-            { "name", apps[r].name, 0, 4, NULL, 0, 0, 0, 0 },
-            { "image", apps[r].image, 0, 4, NULL, 0, 0, 0, 0 },
+            { "name", apps[idx].name, 0, 4, NULL, 0, 0, 0, 0 },
+            { "image", apps[idx].image, 0, 4, NULL, 0, 0, 0, 0 },
             { "arch", arch_l, 0, 4, NULL, 0, 0, 0, 0 },
             { "size", size_l, 0, 4, NULL, 0, 0, 0, 0 },
-            { "state", (char *)(ui_image_installed(apps[r].image) ? "already in the store"
-                                                                  : "not pulled yet"), 0, 4, NULL, 0, 0, 0, 0 },
+            { "ram", ram_l, 0, 4, NULL, 0, 0, 0, 0 },
+            { "state", (char *)(ui_image_installed(apps[idx].image) ? "already in the store"
+                                                                    : "not pulled yet"), 0, 4, NULL, 0, 0, 0, 0 },
             { "about", about[0], 0, 4, NULL, 0, 0, 0, 0 },
             { "", about[1], 0, 4, NULL, 0, 0, 0, 0 },
             { "", about[2], 0, 4, NULL, 0, 0, 0, 0 },
         };
-        int nf = 6 + (about[1][0] ? 1 : 0) + (about[2][0] ? 1 : 0);
-        if (ui_form_keys(apps[r].name, f, nf, "Pull", "enter = pull this image", status,
+        int nf_form = 7 + (about[1][0] ? 1 : 0) + (about[2][0] ? 1 : 0);
+        if (ui_form_keys(apps[idx].name, f, nf_form, "Pull", "enter = pull this image", status,
                          "up/down - move    enter - Pull    esc - back", 0) < 0)
             continue;
 
@@ -1925,31 +1978,31 @@ static void ui_act_catalog(struct ui_cfg *c) {
         int m = 0;
         a[m++] = (char *)ui_self();
         a[m++] = (char *)"pull";
-        a[m++] = apps[r].image;
+        a[m++] = apps[idx].image;
         a[m] = NULL;
         ui_run(a);
-        if (!ui_image_installed(apps[r].image)) continue;
+        if (!ui_image_installed(apps[idx].image)) continue;
 
         static const char *const next[] = {
             "Configure a container with it now", "Back to the catalog",
         };
         int nsel = 0;
         if (ui_menu("Pulled", next, NULL, 2, &nsel, UI_KEYS, status) == 0) {
-            snprintf(c->image, sizeof c->image, "%s", apps[r].image);
+            ui_store_name(apps[idx].image, c->image, sizeof c->image);
+            if (apps[idx].ram[0]) snprintf(c->ram, sizeof c->ram, "%s", apps[idx].ram);
             ui_cfg_save(c);
             ui_act_create(c);
         }
     }
 }
 
-/* Images: the store, plus the two things you do to fill it (catalog, pull, build). */
+/* Images: the store, plus the things you do to fill it (catalog, pull, build). */
 static void ui_act_images_store(struct ui_cfg *c) {
     static const char *const label[] = {
-        "Use as the default image", "Save it to a file", "Remove it",
+        "Use as the default image", "Remove it",
     };
     static const char *const help[] = {
         "writes image= into the menu defaults used by Run and Create",
-        "save <name> -o <file.tar>",
         "rmi <name>: deletes it from the store",
     };
     int sel = ui_sel[ui_depth];
@@ -1965,27 +2018,25 @@ static void ui_act_images_store(struct ui_cfg *c) {
         char status[64];
         ui_status(status, sizeof status);
         if (n == 0) {
-            ui_text_page("Images in the store", (const char *const[]){
-                             "",
-                             "  The store is empty, so there is nothing to pick.",
-                             "",
-                             "  Fill it from one of these:",
-                             "    Images -> Browse the catalog       ready images with a description",
-                             "    Images -> Pull an image            a ref you already know",
-                             "    Images -> Build from a Dockerfile  your own app",
-                             "",
-                             "  Everything you pull lands in /var/lib/minicontainer,",
-                             "  one flat image per name (alpine:3.19 -> alpine-3.19).",
-                         }, 11);
+            UI_PAGE("Images in the store",
+                "",
+                "  The store is empty, so there is nothing to pick.",
+                "",
+                "  Fill it from one of these:",
+                "    Images -> Browse the catalog       ready images with a description",
+                "    Images -> Pull an image            a ref you already know",
+                "    Images -> Build from a Dockerfile  your own app",
+                "",
+                "  Everything you pull lands in /var/lib/minicontainer,",
+                "  one flat image per name (alpine:3.19 -> alpine-3.19).");
             return;
         }
         int r = ui_menu("Images in the store", rows, NULL, n, &sel, UI_KEYS, status);
         ui_sel[ui_depth] = sel;
         if (r < 0) return;
         int asel = 0;
-        int ra = ui_menu(names[r], label, help, 3, &asel, UI_KEYS, status);
+        int ra = ui_menu(names[r], label, help, 2, &asel, UI_KEYS, status);
         if (ra < 0) continue;
-        char v1[UI_LINE] = "";
         char *a[8];
         int m = 0;
         a[m++] = (char *)ui_self();
@@ -2000,12 +2051,7 @@ static void ui_act_images_store(struct ui_cfg *c) {
             if (ui_begin() != 0) return;
             continue;
         }
-        case 1:
-            snprintf(v1, sizeof v1, "/tmp/%s.tar", names[r]);
-            if (ui_ask("output file", v1, v1, sizeof v1) < 0) continue;
-            a[m++] = (char *)"save"; a[m++] = names[r]; a[m++] = (char *)"-o"; a[m++] = v1;
-            break;
-        case 2: a[m++] = (char *)"rmi"; a[m++] = names[r]; break;
+        case 1: a[m++] = (char *)"rmi"; a[m++] = names[r]; break;
         }
         a[m] = NULL;
         ui_run(a);
@@ -2016,15 +2062,15 @@ static void ui_act_images(struct ui_cfg *c) {
     int sel = ui_sel[ui_depth];
     for (;;) {
         int have = ui_count_images();
-        char browse[96], store[96];
-        snprintf(browse, sizeof browse, "Browse the catalog (ready images, no typing)");
-        snprintf(store, sizeof store, "Images in the store (%d now: default, save, remove)", have);
+        char store[96], browse[96];
+        snprintf(browse, sizeof browse, "Browse the catalog  (ready images, filter by group)");
+        snprintf(store, sizeof store, "Images in the store (%d now: default, remove)", have);
         const char *label[4] = { browse, "Pull an image from a registry", store,
                                  "Build an image from a Dockerfile" };
         static const char *const help[4] = {
-            "a JSON list of ready images with a one-line description, then Pull",
+            "curated list of ready images by purpose (base/web/iot/data/dev), then Pull",
             "pull <ref>, e.g. docker.io/library/alpine:3.19",
-            "pick one to make it the default, save it to a file, or delete it",
+            "pick one to make it the default, or delete it",
             "build -t name:tag <context dir with Dockerfile>",
         };
         char status[64];
@@ -2227,7 +2273,7 @@ static void ui_ship_done(const char *out) {
     if (stat(out, &st) == 0)
         snprintf(size, sizeof size, "%lld.%lld MB", (long long)st.st_size / 1048576LL,
                  ((long long)st.st_size % 1048576LL) * 10 / 1048576LL);
-    char *const sh[] = { "/usr/bin/sha256sum", (char *)out, NULL };
+    char *const sh[] = { "sha256sum", (char *)out, NULL };
     char hex[80] = "";
     if (run_capture(sh, buf, sizeof buf) == 0) {
         memcpy(hex, buf, strlen(buf) < 64 ? strlen(buf) : 64);
@@ -2239,18 +2285,16 @@ static void ui_ship_done(const char *out) {
     snprintf(l_file, sizeof l_file, "  saved as   %s", out);
     snprintf(l_size, sizeof l_size, "  size       %s", size[0] ? size : "unknown");
     snprintf(l_sum, sizeof l_sum, "  sha256     %s", sum[0] ? sum : "(cannot read it back)");
-    ui_text_page("Saved - the whole container is in that one file",
-                 (const char *const[]){
-                     "",
-                     l_file,
-                     l_size,
-                     l_sum,
-                     "",
-                     "  Move that file to the other machine however you like (USB, scp, -",
-                     "  it is one ordinary file). There: Ship -> Unpack, then start it.",
-                     "",
-                     "  Only a machine with the same CPU architecture can run it.",
-                 }, 9);
+    UI_PAGE("Saved - the whole container is in that one file",
+        "",
+        l_file,
+        l_size,
+        l_sum,
+        "",
+        "  Move that file to the other machine however you like (USB, scp, -",
+        "  it is one ordinary file). There: Ship -> Unpack, then start it.",
+        "",
+        "  Only a machine with the same CPU architecture can run it.");
 }
 
 /* Ask for a bundle the user wants to read or unpack: pick one from $HOME/ship,
@@ -2333,13 +2377,12 @@ static void ui_act_ship(void) {
         static char names[UI_ITEMS][64], states[UI_ITEMS][16], cmds[UI_ITEMS][96];
         int n = ui_list_containers(names, states, cmds, UI_ITEMS);
         if (n <= 0) {
-            ui_text_page("Ship", (const char *const[]){
-                                    "",
-                                    "  There is no container to pack yet.",
-                                    "",
-                                    "  Make one first:  Create a container, then come back.",
-                                    "  A container keeps its files, so it is the project itself.",
-                                }, 5);
+            UI_PAGE("Ship",
+                "",
+                "  There is no container to pack yet.",
+                "",
+                "  Make one first:  Create a container, then come back.",
+                "  A container keeps its files, so it is the project itself.");
             continue;
         }
         static char rows[UI_ITEMS][UI_LINE];
@@ -2417,7 +2460,7 @@ static void ui_act_update(void) {
     if (!url || !*url)
         url = "https://api.github.com/repos/NAMKHANH145/TV-Box-Container/releases/latest";
     char body[8192] = "";
-    char *c[] = { (char *)"/usr/bin/curl", (char *)"-fsSL", (char *)"--max-time", (char *)"12",
+    char *c[] = { (char *)"curl", (char *)"-fsSL", (char *)"--max-time", (char *)"12",
                   (char *)url, NULL };
     run_capture(c, body, sizeof body);
     char latest[64] = "";
@@ -2512,122 +2555,109 @@ static void ui_act_help(void) {
     if (r < 0) return;
     switch (r) {
     case 0:
-        ui_text_page("Keys and layout",
-                     (const char *const[]){
-                         "Layout",
-                         "  line 1        minicontainer version + how many containers/images exist",
-                         "  rule, title   where you are",
-                         "  body          the list, the form, or the text",
-                         "  last two      hint for the selected row, then the keys",
-                         "",
-                         "Keys",
-                         "  up/down or j/k   move between rows (wraps around)",
-                         "  enter            choose / open / edit the highlighted row",
-                         "  left/right  h/l  change a value in a form: left = less, right = more",
-                         "  s                (Containers) open a shell now, or start then enter",
-                         "  0                choose the tenth row (Quit on the main screen)",
-                         "  esc              go back; from the main screen it quits",
-                         "  ctrl-c           quit at once; the terminal is always restored",
-                         "  1..9             jump straight to an entry on the main screen",
-                         "  q                same as esc (kept for old habits)",
-                         "",
-                         "Every action prints the CLI command it runs before running it,",
-                         "so the menu is also a way to learn the command line.",
-                         "Forms: left/right cycles choices and numbers, enter edits text.",
-                     }, 22);
+        UI_PAGE("Keys and layout",
+            "Layout",
+            "  line 1        minicontainer version + how many containers/images exist",
+            "  rule, title   where you are",
+            "  body          the list, the form, or the text",
+            "  last two      hint for the selected row, then the keys",
+            "",
+            "Keys",
+            "  up/down or j/k   move between rows (wraps around)",
+            "  enter            choose / open / edit the highlighted row",
+            "  left/right  h/l  change a value in a form: left = less, right = more",
+            "  s                (Containers) open a shell now, or start then enter",
+            "  0                choose the tenth row (Quit on the main screen)",
+            "  esc              go back; from the main screen it quits",
+            "  ctrl-c           quit at once; the terminal is always restored",
+            "  1..9             jump straight to an entry on the main screen",
+            "  q                same as esc (kept for old habits)",
+            "",
+            "Every action prints the CLI command it runs before running it,",
+            "so the menu is also a way to learn the command line.",
+            "Forms: left/right cycles choices and numbers, enter edits text.");
         break;
     case 1:
-        ui_text_page("What each menu entry does",
-                     (const char *const[]){
-                         "1  Containers",
-                         "   the list of containers. With none it opens Create directly.",
-                         "   Pick a container to see its saved config (image, network, ip,",
-                         "   ram, cpu, pids, restart, hostname), then Actions: logs, stats,",
-                         "   inspect, start/stop/restart, remove, Enter it (a shell inside),",
-                         "   copy a file. Enter gives a prompt like `(name) tvbox:/ #`;",
-                         "   exit, Ctrl-D or `minicontainer` leaves the container running.",
-                         "   Only the actions that apply to its state are listed.",
-                         "",
-                         "2  Create a container",
-                         "   one form: image, name, ram, cpu, network, ports, volume,",
-                         "   command, detach. left/right changes, enter edits, then Create",
-                         "   runs exactly that (and saves it as the new defaults). With no",
-                         "   command it holds the container open and puts you inside it.",
-                         "",
-                         "3  Run (saved settings)",
-                         "   runs the saved defaults again without asking anything.",
-                         "",
-                         "4  Images",
-                         "   the catalog: a JSON list of ready images (name, ref, size,",
-                         "   one line about it). Pick one, read it, Pull, then configure",
-                         "   a container with it in one step. Also pull by ref, build from",
-                         "   a Dockerfile, and manage the store: default, save, remove.",
-                         "",
-                         "5  Settings",
-                         "   the same form as Create, but it only saves defaults.",
-                         "",
-                         "6  Doctor",
-                         "   named checks with real output: environment, a container end to",
-                         "   end, limits, image integrity, leftovers, NAT rules, a report.",
-                         "",
-                         "7  Ship",
-                         "   packs one container - its files and its settings - into a single",
-                         "   .tar.gz you hand to another machine, then unpacks it there as a",
-                         "   stopped container. Same CPU architecture only. Inspect shows what",
-                         "   is inside before you unpack. Nothing is uploaded.",
-                         "",
-                         "",
-                         "8  Update",
-                         "   asks GitHub for the latest release and compares it with this",
-                         "   binary. It never touches your containers or images.",
-                         "",
-                         "9  Help",
-                         "   this guide and the CLI command list.",
-                         "",
-                         "10 Quit",
-                         "   leaves the menu; running containers keep running.",
-                     }, 40);
+        UI_PAGE("What each menu entry does",
+            "1  Containers",
+            "   the list of containers. With none it opens Create directly.",
+            "   Pick a container to see its saved config (image, network, ip,",
+            "   ram, cpu, pids, restart, hostname), then Actions: logs, stats,",
+            "   inspect, start/stop/restart, remove, Enter it (a shell inside),",
+            "   copy a file. Enter gives a prompt like `(name) tvbox:/ #`;",
+            "   exit, Ctrl-D or `minicontainer` leaves the container running.",
+            "   Only the actions that apply to its state are listed.",
+            "",
+            "2  Create a container",
+            "   one form: image, name, ram, cpu, network, ports, volume,",
+            "   command, detach. left/right changes, enter edits, then Create",
+            "   runs exactly that (and saves it as the new defaults). With no",
+            "   command it holds the container open and puts you inside it.",
+            "",
+            "3  Run (saved settings)",
+            "   runs the saved defaults again without asking anything.",
+            "",
+            "4  Images",
+            "   browse the catalog (filter by group, pick a starter image),",
+            "   pull by ref, build from a Dockerfile, and manage the store:",
+            "   make one the default, or remove it.",
+            "",
+            "5  Settings",
+            "   the same form as Create, but it only saves defaults.",
+            "",
+            "6  Doctor",
+            "   named checks with real output: environment, a container end to",
+            "   end, limits, image integrity, leftovers, NAT rules, a report.",
+            "",
+            "7  Ship",
+            "   packs one container - its files and its settings - into a single",
+            "   .tar.gz you hand to another machine, then unpacks it there as a",
+            "   stopped container. It can carry a ready copy for each CPU",
+            "   (x86_64, aarch64), no emulation. Inspect shows what is inside",
+            "   before you unpack. Nothing is uploaded.",
+            "",
+            "8  Update",
+            "   asks GitHub for the latest release and compares it with this",
+            "   binary. It never touches your containers or images.",
+            "",
+            "9  Help",
+            "   this guide and the CLI command list.",
+            "",
+            "10 Quit",
+            "   leaves the menu; running containers keep running.");
         break;
     case 2:
-        ui_text_page("Common CLI commands",
-                     (const char *const[]){
-                         "run       run --image=alpine-3.19 --ram=64M --cpu=50 /bin/sh",
-                         "          --net=host|bridge|isolated   -p 8080:80   -v SRC:DST[:ro]",
-                         "          --device=SRC   --read-only   --restart=always   --rm   -d",
-                         "ps        ps [--json]",
-                         "lifecycle stop <id> | start <id> | restart <id> | rm [-f] <id>",
-                         "inside    exec <id> <cmd...> | logs [-f] [--tail=N] <id> | stats <id>",
-                         "copy      cp <id>:<path> <local>   cp <local> <id>:<path>",
-                         "images    images | pull <ref> [--platform=linux/arm64] | rmi <name>",
-                         "          save <name> -o <file.tar> | load <file.tar> [--tag=NAME]",
-                         "          export [--arch=x86_64] <image> -o <bundle> | import <bundle>",
-                         "build     build -t name:tag [-f Dockerfile] [--no-cache] <context>",
-                         "ship      ship --container <id> -o <file>   a whole container, one file",
-                         "          ship --unpack <file> | ship --inspect <file>",
-                         "svc       service create <name> <cmd...> | service gc",
-                         "ops       metrics [--stdout|--dir=DIR] | watchdog [--pid=PID]",
-                         "          gc [--dry-run] | check [--json] | version [--json]",
-                         "docker    docker run [docker flags] IMAGE [cmd...]  (translates, then runs)",
-                         "",
-                         "Every command: minicontainer help <command>",
-                     }, 20);
+        UI_PAGE("Common CLI commands",
+            "run       run --image=alpine-3.19 --ram=64M --cpu=50 /bin/sh",
+            "          --net=host|bridge|isolated   -p 8080:80   -v SRC:DST[:ro]",
+            "          --device=SRC   --read-only   --seccomp=default|strict|off|FILE",
+            "          --restart=always   --rm   -d",
+            "docker    docker run [docker flags] IMAGE [cmd...]  (translates, then runs)",
+            "ps        ps [--json]",
+            "lifecycle stop <id> | start <id> | restart <id> | rm [-f] <id>",
+            "inside    exec <id> <cmd...> | logs [-f] [--tail=N] <id> | stats <id>",
+            "copy      cp <id>:<path> <local>   cp <local> <id>:<path>",
+            "images    images | pull <ref> [--platform=linux/arm64] | rmi <name>",
+            "build     build -t name:tag [-f Dockerfile] [--no-cache] <context>",
+            "ship      ship --container <id> [--arch=x86_64,aarch64] -o <file>",
+            "          ship --unpack <file> | ship --inspect <file>",
+            "ops       gc [--dry-run] | check [--json] | version [--json]",
+            "",
+            "Every command: minicontainer help <command>");
         break;
     case 3:
-        ui_text_page("Docs on disk",
-                     (const char *const[]){
-                         "README.md      one page: what it is, quick start, evidence",
-                         "GUIDE.md       every command with examples and troubleshooting",
-                         "COMPAT.md      what is guaranteed, what is not (read this first)",
-                         "AGENTS.md      state of the project, how to verify, handoff",
-                         "progress/      history: verification log, changelog, research",
-                         "  VERIFICATION_LOG.md     every measured number, dated",
-                         "  CLAIMS-2026-12-06.md    the six capabilities, measured",
-                         "  SOAK_LIVE.md            24 h soak, one row every 2 minutes",
-                         "TEST_10_SUBAGENT/         ten real workloads, both directions",
-                         "",
-                         "On the machine:  minicontainer help | help run | help docker",
-                         "                 minicontainer check [--json]",
-                     }, 18);
+        UI_PAGE("Docs on disk",
+            "README.md      one page: what it is, quick start, evidence",
+            "GUIDE.md       every command with examples and troubleshooting",
+            "COMPAT.md      what is guaranteed, what is not (read this first)",
+            "FINAL.md       architecture: modules, syscall flow, kernel traps",
+            "AGENTS.md      state of the project, how to verify, handoff",
+            "progress/      history: verification log, changelog, research",
+            "  VERIFICATION_LOG.md     every measured number, dated",
+            "TEST_HEAVY/               ML and other heavy apps shipped across CPUs",
+            "",
+            "On the machine:  minicontainer help | help run | help docker | help menu",
+            "                 minicontainer check [--json]");
         break;
     }
 }
@@ -2750,21 +2780,61 @@ int do_setup(int argc, char **argv) {
     if (fmt_path(p, sizeof p, "%s/images/%s/meta", img_base(), c.image) == 0 &&
         access(p, R_OK) == 0) have = 1;
     if (!have) {
+        char pull_ref[96];
+        snprintf(pull_ref, sizeof pull_ref, "%s", c.image);
         printf("\n  the image store has no '%s' yet.\n", c.image);
         int go = yes;
         if (!yes && isatty(STDIN_FILENO)) {
-            printf("  Pull it now? (Y/n): ");
-            fflush(stdout);
-            int k = getchar();
-            go = (k != 'n' && k != 'N');
-            while (k != '\n' && k != EOF) k = getchar();
+            static struct ui_app apps[UI_ITEMS];
+            char msg[256] = "";
+            int ncat = ui_catalog_load(apps, UI_ITEMS, 0, msg, sizeof msg);
+            if (ncat > 0) {
+                printf("\n  Starter images (from catalog):\n");
+                int def = 1;
+                for (int i = 0; i < ncat; i++) {
+                    char sn[64];
+                    ui_store_name(apps[i].image, sn, sizeof sn);
+                    int match = !strcmp(sn, c.image) || !strcmp(apps[i].image, c.image);
+                    if (match) def = i + 1;
+                    printf("    %2d) [%-4s] %-22s %-25s %s%s\n", i + 1,
+                           apps[i].group[0] ? apps[i].group : "-",
+                           apps[i].name, apps[i].image, apps[i].size,
+                           match ? "  (default)" : "");
+                }
+                printf("     0) Skip pulling for now\n");
+                printf("  Choose starter image [0-%d, Enter=%d]: ", ncat, def);
+                fflush(stdout);
+                char line[32] = "";
+                if (fgets(line, sizeof line, stdin)) {
+                    line[strcspn(line, "\r\n")] = 0;
+                    long pick = line[0] ? strtol(line, NULL, 10) : def;
+                    if (pick <= 0 || pick > ncat) {
+                        go = 0;
+                    } else {
+                        struct ui_app *a = &apps[pick - 1];
+                        snprintf(pull_ref, sizeof pull_ref, "%s", a->image);
+                        ui_store_name(a->image, c.image, sizeof c.image);
+                        if (a->ram[0]) snprintf(c.ram, sizeof c.ram, "%s", a->ram);
+                        ui_cfg_save(&c);
+                        go = 1;
+                    }
+                } else {
+                    go = 0;
+                }
+            } else {
+                printf("  Pull it now? (Y/n): ");
+                fflush(stdout);
+                int k = getchar();
+                go = (k != 'n' && k != 'N');
+                while (k != '\n' && k != EOF) k = getchar();
+            }
         }
         if (go) {
-            char *a[] = { argv[0], (char *)"pull", c.image, NULL };
+            char *a[] = { argv[0], (char *)"pull", pull_ref, NULL };
             have = do_pull(3, a) == 0;
         }
         if (!have)
-            printf("  skipped the pull. Run it yourself: minicontainer pull %s\n", c.image);
+            printf("  skipped the pull. Run it yourself: minicontainer pull %s\n", pull_ref);
     }
 
     printf("\n  --- next 3 commands ---\n");

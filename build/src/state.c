@@ -612,7 +612,6 @@ int do_stop(const char *id, int timeout) {
     if (wd > 1) kill(wd, SIGTERM);
     snprintf(f, sizeof f, "%s/watchdog", dir);
     unlink(f);
-    journal_event("container stop id=%s", id);
     return 0;
 }
 
@@ -625,7 +624,7 @@ static void drop_shipped_rootfs(const char *id, const char *rootfs) {
     if (!rootfs[0] || strcmp(rootfs, want) != 0) return;
     char dir[PATH_MAX];
     snprintf(dir, sizeof dir, "%s/containers/%s", img_base(), id);
-    char *rm[] = { "/usr/bin/rm", "-rf", dir, NULL };
+    char *rm[] = { "rm", "-rf", dir, NULL };
     run_wait(rm);
 }
 
@@ -722,12 +721,12 @@ int do_rm(const char *id, int force) {
     snprintf(f, sizeof f, "%s/seccomp", dir); unlink(f);
     snprintf(f, sizeof f, "%s/config", dir); unlink(f);
     snprintf(f, sizeof f, "%s/argv", dir); unlink(f);
+    snprintf(f, sizeof f, "%s/env", dir); unlink(f);     /* env that came with ship */
     snprintf(f, sizeof f, "%s/disk_exceeded", dir); unlink(f);
     snprintf(f, sizeof f, "%s/health_failed", dir); unlink(f);
     drop_shipped_rootfs(id, rootfs);
     log_purge(dir);
     rmdir(dir);
-    journal_event("container remove id=%s", id);
     printf("%s: removed\n", id);
     return 0;
 }
@@ -780,6 +779,7 @@ static int gc_state(const char *name, int dry) {
     snprintf(f, sizeof f, "%s/seccomp", dir);       unlink(f);
     snprintf(f, sizeof f, "%s/config", dir);        unlink(f);
     snprintf(f, sizeof f, "%s/argv", dir);          unlink(f);
+    snprintf(f, sizeof f, "%s/env", dir);           unlink(f);
     snprintf(f, sizeof f, "%s/disk_exceeded", dir); unlink(f);
     snprintf(f, sizeof f, "%s/health_failed", dir); unlink(f);
     drop_shipped_rootfs(name, rootfs);
@@ -869,7 +869,7 @@ static int gc_build_cache(int dry, unsigned long long *bytes) {
         if (fmt_path(sub, sizeof sub, "%s/%s", dir, e->d_name) < 0) continue;
         *bytes += du_path(sub);
         if (dry) { printf("gc: build-cache/%s [dry-run]\n", e->d_name); n++; continue; }
-        char *const rm[] = { "/usr/bin/rm", "-rf", sub, NULL };
+        char *const rm[] = { "rm", "-rf", sub, NULL };
         run_wait(rm);
         printf("gc: build-cache/%s removed\n", e->d_name);
         n++;

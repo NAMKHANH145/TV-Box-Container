@@ -49,16 +49,16 @@ static int have_tool(const char *name) {
 
 static int fetch(const char *url, const char *dst) {
     if (strncmp(url, "http://", 7) == 0 || strncmp(url, "https://", 8) == 0) {
-        if (have_tool("/usr/bin/curl")) {
-            char *const av[] = { "/usr/bin/curl", "-fsSL", "--max-time", "1800", "-o",
+        if (have_tool("curl")) {
+            char *const av[] = { "curl", "-fsSL", "--max-time", "1800", "-o",
                 (char *)dst, (char *)url, NULL };
             int rc = run_wait(av);
             if (rc == 0) return 0;
             fprintf(stderr, "minicontainer: pull: curl failed (exit %d): %s\n", rc, url);
             return -1;
         }
-        if (have_tool("/usr/bin/wget")) {
-            char *const av[] = { "/usr/bin/wget", "-q", "-T", "1800", "-O",
+        if (have_tool("wget")) {
+            char *const av[] = { "wget", "-q", "-T", "1800", "-O",
                 (char *)dst, (char *)url, NULL };
             if (run_wait(av) == 0) return 0;
             fprintf(stderr, "minicontainer: pull: wget failed: %s\n", url);
@@ -183,7 +183,7 @@ static int check_tar(const char *pkg) {
 }
 
 static int verify_sha256(const char *pkg, const char *want) {
-    char *const av[] = { "/usr/bin/sha256sum", (char *)pkg, NULL };
+    char *const av[] = { "sha256sum", (char *)pkg, NULL };
     char out[BUF_SIZE_XXLARGE];
     if (run_capture(av, out, sizeof out) != 0) {
         fprintf(stderr, "minicontainer: pull: sha256sum failed\n");
@@ -223,9 +223,8 @@ static long long file_size(const char *p) {
 
 int do_pull(int argc, char **argv) {
     const char *profile = NULL, *base = NULL, *dest = NULL, *sha = NULL;
-    const char *sigkey = NULL;
     const char *platform = NULL, *offdir = NULL;
-    int force = 0, require_sig = 0, offline = 0;
+    int force = 0, offline = 0;
     for (int i = 2; i < argc; i++) {
         const char *a = argv[i];
         if (strncmp(a, "--url=", 6) == 0) base = a + 6;
@@ -234,13 +233,10 @@ int do_pull(int argc, char **argv) {
         else if (strcmp(a, "--dest") == 0 && i + 1 < argc) dest = argv[++i];
         else if (strncmp(a, "--sha256=", 9) == 0) sha = a + 9;
         else if (strcmp(a, "--sha256") == 0 && i + 1 < argc) sha = argv[++i];
-        else if (strncmp(a, "--sig=", 6) == 0) { sigkey = a + 6; require_sig = 1; }
-        else if (strcmp(a, "--sig") == 0 && i + 1 < argc) { sigkey = argv[++i]; require_sig = 1; }
         else if (strncmp(a, "--platform=", 11) == 0) platform = a + 11;
         else if (strcmp(a, "--platform") == 0 && i + 1 < argc) platform = argv[++i];
         else if (strncmp(a, "--offline=", 10) == 0) { offline = 1; offdir = a + 10; }
         else if (strcmp(a, "--offline") == 0) offline = 1;
-        else if (strcmp(a, "--require-signature") == 0) require_sig = 1;
         else if (strcmp(a, "--force") == 0) force = 1;
         else if (!profile && (valid_name(a) || strchr(a, '/'))) profile = a;
         else { fprintf(stderr, "minicontainer: pull: unknown parameter: %s\n", a); return 1; }
@@ -261,7 +257,7 @@ int do_pull(int argc, char **argv) {
         return do_pull_registry(profile, platform);
     if (!profile) {
         fprintf(stderr, "Usage: %s pull <profile> [--url=BASE] [--dest=DIR] [--sha256=SUM]\n"
-                        "                    [--require-signature] [--sig=PUBKEY] [--force]\n", argv[0]);
+                        "                    [--force]\n", argv[0]);
         fprintf(stderr, "       %s pull <image>[:tag] [--platform=linux/arm64]   (tu registry)\n", argv[0]);
         fprintf(stderr, "       %s pull --offline=<dir-oci-layout>\n", argv[0]);
         fprintf(stderr, "  profile: base-mini | iot-gateway | python-edge | web-proxy\n");
@@ -327,27 +323,6 @@ int do_pull(int argc, char **argv) {
     long long sz = file_size(pkg);
     if (sz <= 0) { fprintf(stderr, "minicontainer: pull: downloaded empty file\n"); unlink(pkg); return 1; }
 
-    /* P0.6: fetch the detached signature next to the package, verify, drop it. */
-    if (require_sig) {
-        const char *key = sigkey ? sigkey : getenv("MC_SIGN_KEY");
-        if (!key || !*key) key = "/etc/minicontainer/minisign.pub";
-        char sigurl[PATH_MAX * 2 + 8], sigdst[PATH_MAX + 8];
-        if (snprintf(sigurl, sizeof sigurl, "%s.sig", url) >= (int)sizeof sigurl ||
-            snprintf(sigdst, sizeof sigdst, "%s.sig", pkg) >= (int)sizeof sigdst) {
-            fprintf(stderr, "minicontainer: pull: path too long\n");
-            unlink(pkg);
-            return 1;
-        }
-        if (fetch(sigurl, sigdst) < 0) {
-            fprintf(stderr, "minicontainer: pull: --require-signature, but %s is not downloadable\n", sigurl);
-            unlink(pkg);
-            return 1;
-        }
-        int vr = verify_signature(pkg, key);
-        unlink(sigdst);
-        if (vr < 0) { unlink(pkg); return 1; }
-    }
-
     struct statvfs sv;
     if (statvfs(parent, &sv) == 0) {
         unsigned long long free_b = (unsigned long long)sv.f_bavail * sv.f_frsize;
@@ -369,11 +344,11 @@ int do_pull(int argc, char **argv) {
         unlink(pkg);
         return 1;
     }
-    char *const tav[] = { "/usr/bin/tar", "-xzf", pkg, "-C", stage, NULL };
+    char *const tav[] = { "tar", "-xzf", pkg, "-C", stage, NULL };
     if (run_wait(tav) != 0) {
         fprintf(stderr, "minicontainer: pull: tar extraction failed\n");
         unlink(pkg);
-        char *const rav[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const rav[] = { "rm", "-rf", stage, NULL };
         run_wait(rav);
         return 1;
     }
@@ -384,11 +359,11 @@ int do_pull(int argc, char **argv) {
     if (dest_exists) {
         char olddir[PATH_MAX + 8];
         snprintf(olddir, sizeof olddir, "%s.old", destbuf);
-        char *const rav[] = { "/usr/bin/rm", "-rf", olddir, NULL };
+        char *const rav[] = { "rm", "-rf", olddir, NULL };
         run_wait(rav);
         if (rename(destbuf, olddir) < 0) {
             fprintf(stderr, "minicontainer: pull: rename %s: %s\n", destbuf, strerror(errno));
-            char *const cav[] = { "/usr/bin/rm", "-rf", stage, NULL };
+            char *const cav[] = { "rm", "-rf", stage, NULL };
             run_wait(cav);
             return 1;
         }
@@ -397,11 +372,11 @@ int do_pull(int argc, char **argv) {
             rename(olddir, destbuf);
             return 1;
         }
-        char *const rav2[] = { "/usr/bin/rm", "-rf", olddir, NULL };
+        char *const rav2[] = { "rm", "-rf", olddir, NULL };
         run_wait(rav2);
     } else if (rename(stage, final) < 0) {
         fprintf(stderr, "minicontainer: pull: rename %s -> %s: %s\n", stage, final, strerror(errno));
-        char *const cav[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const cav[] = { "rm", "-rf", stage, NULL };
         run_wait(cav);
         return 1;
     }
