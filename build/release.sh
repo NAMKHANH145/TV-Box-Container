@@ -55,10 +55,10 @@ rm -rf release
 mkdir -p "$STAGE/rootfs"
 
 echo "=== Copying artifacts ==="
-cp minicontainer test.sh test-compat.sh smoke-ui.sh bench.sh "$STAGE/"
+cp minicontainer test.sh test-compat.sh smoke-docker.sh smoke-ui.sh bench.sh "$STAGE/"
 cp "$ROOT/install.sh" "$STAGE/"
 cp "$ROOT/README.md" "$ROOT/COMPAT.md" "$ROOT/CHANGELOG.md" "$ROOT/SECURITY.md" \
-   "$ROOT/CONTRIBUTING.md" "$ROOT/docs/REPRODUCIBLE.md" "$ROOT/LICENSE" "$STAGE/"
+   "$ROOT/CONTRIBUTING.md" "$ROOT/REPRODUCIBLE.md" "$ROOT/LICENSE" "$STAGE/"
 
 # rootfs: lay image Buildroot gan nhat (neu da don thi lay tarball da luu)
 if [ -f buildroot/output/images/rootfs.tar.gz ]; then
@@ -74,7 +74,7 @@ du -sh "$STAGE"
 ls -la "$STAGE" "$STAGE/rootfs"
 
 echo "=== Checksums (SHA256) ==="
-( cd "$STAGE" && sha256sum minicontainer install.sh test.sh test-compat.sh smoke-ui.sh bench.sh rootfs/* 2>/dev/null | sort > SHA256SUMS.txt )
+( cd "$STAGE" && sha256sum minicontainer install.sh test.sh test-compat.sh smoke-docker.sh smoke-ui.sh bench.sh rootfs/* 2>/dev/null | sort > SHA256SUMS.txt )
 cat "$STAGE/SHA256SUMS.txt"
 
 echo "=== Signing (optional) ==="

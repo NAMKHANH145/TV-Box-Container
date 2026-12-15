@@ -30,6 +30,15 @@ void install_filter_strict(void) {
 #ifdef __NR_accept4
     ALLOW(__NR_accept4),
 #endif
+#ifdef __NR_access
+    ALLOW(__NR_access),
+#endif
+#ifdef __NR_alarm
+    ALLOW(__NR_alarm),
+#endif
+#ifdef __NR_arch_prctl
+    ALLOW(__NR_arch_prctl),
+#endif
 #ifdef __NR_bind
     ALLOW(__NR_bind),
 #endif
@@ -45,8 +54,17 @@ void install_filter_strict(void) {
 #ifdef __NR_chdir
     ALLOW(__NR_chdir),
 #endif
+#ifdef __NR_chmod
+    ALLOW(__NR_chmod),
+#endif
+#ifdef __NR_chown
+    ALLOW(__NR_chown),
+#endif
 #ifdef __NR_clock_adjtime
     ALLOW(__NR_clock_adjtime),
+#endif
+#ifdef __NR_clock_getcpuclockid
+    ALLOW(__NR_clock_getcpuclockid),
 #endif
 #ifdef __NR_clock_getres
     ALLOW(__NR_clock_getres),
@@ -78,6 +96,9 @@ void install_filter_strict(void) {
 #ifdef __NR_dup
     ALLOW(__NR_dup),
 #endif
+#ifdef __NR_dup2
+    ALLOW(__NR_dup2),
+#endif
 #ifdef __NR_dup3
     ALLOW(__NR_dup3),
 #endif
@@ -92,6 +113,12 @@ void install_filter_strict(void) {
 #endif
 #ifdef __NR_epoll_pwait2
     ALLOW(__NR_epoll_pwait2),
+#endif
+#ifdef __NR_epoll_wait
+    ALLOW(__NR_epoll_wait),
+#endif
+#ifdef __NR_eventfd
+    ALLOW(__NR_eventfd),
 #endif
 #ifdef __NR_eventfd2
     ALLOW(__NR_eventfd2),
@@ -126,6 +153,9 @@ void install_filter_strict(void) {
 #ifdef __NR_fchmodat
     ALLOW(__NR_fchmodat),
 #endif
+#ifdef __NR_fchmodat2
+    ALLOW(__NR_fchmodat2),
+#endif
 #ifdef __NR_fchown
     ALLOW(__NR_fchown),
 #endif
@@ -146,6 +176,9 @@ void install_filter_strict(void) {
 #endif
 #ifdef __NR_flock
     ALLOW(__NR_flock),
+#endif
+#ifdef __NR_fork
+    ALLOW(__NR_fork),
 #endif
 #ifdef __NR_fremovexattr
     ALLOW(__NR_fremovexattr),
@@ -168,11 +201,17 @@ void install_filter_strict(void) {
 #ifdef __NR_futex
     ALLOW(__NR_futex),
 #endif
+#ifdef __NR_futimesat
+    ALLOW(__NR_futimesat),
+#endif
 #ifdef __NR_get_robust_list
     ALLOW(__NR_get_robust_list),
 #endif
 #ifdef __NR_getcwd
     ALLOW(__NR_getcwd),
+#endif
+#ifdef __NR_getdents
+    ALLOW(__NR_getdents),
 #endif
 #ifdef __NR_getdents64
     ALLOW(__NR_getdents64),
@@ -243,6 +282,9 @@ void install_filter_strict(void) {
 #ifdef __NR_inotify_add_watch
     ALLOW(__NR_inotify_add_watch),
 #endif
+#ifdef __NR_inotify_init
+    ALLOW(__NR_inotify_init),
+#endif
 #ifdef __NR_inotify_init1
     ALLOW(__NR_inotify_init1),
 #endif
@@ -267,8 +309,14 @@ void install_filter_strict(void) {
 #ifdef __NR_landlock_restrict_self
     ALLOW(__NR_landlock_restrict_self),
 #endif
+#ifdef __NR_lchown
+    ALLOW(__NR_lchown),
+#endif
 #ifdef __NR_lgetxattr
     ALLOW(__NR_lgetxattr),
+#endif
+#ifdef __NR_link
+    ALLOW(__NR_link),
 #endif
 #ifdef __NR_linkat
     ALLOW(__NR_linkat),
@@ -294,6 +342,9 @@ void install_filter_strict(void) {
 #ifdef __NR_lsetxattr
     ALLOW(__NR_lsetxattr),
 #endif
+#ifdef __NR_lstat
+    ALLOW(__NR_lstat),
+#endif
 #ifdef __NR_madvise
     ALLOW(__NR_madvise),
 #endif
@@ -303,8 +354,14 @@ void install_filter_strict(void) {
 #ifdef __NR_memfd_create
     ALLOW(__NR_memfd_create),
 #endif
+#ifdef __NR_mkdir
+    ALLOW(__NR_mkdir),
+#endif
 #ifdef __NR_mkdirat
     ALLOW(__NR_mkdirat),
+#endif
+#ifdef __NR_mknod
+    ALLOW(__NR_mknod),
 #endif
 #ifdef __NR_mknodat
     ALLOW(__NR_mknodat),
@@ -330,11 +387,17 @@ void install_filter_strict(void) {
 #ifdef __NR_newfstatat
     ALLOW(__NR_newfstatat),
 #endif
+#ifdef __NR_open
+    ALLOW(__NR_open),
+#endif
 #ifdef __NR_openat
     ALLOW(__NR_openat),
 #endif
 #ifdef __NR_personality
     ALLOW(__NR_personality),
+#endif
+#ifdef __NR_pipe
+    ALLOW(__NR_pipe),
 #endif
 #ifdef __NR_pipe2
     ALLOW(__NR_pipe2),
@@ -347,6 +410,9 @@ void install_filter_strict(void) {
 #endif
 #ifdef __NR_pkey_mprotect
     ALLOW(__NR_pkey_mprotect),
+#endif
+#ifdef __NR_poll
+    ALLOW(__NR_poll),
 #endif
 #ifdef __NR_ppoll
     ALLOW(__NR_ppoll),
@@ -387,6 +453,9 @@ void install_filter_strict(void) {
 #ifdef __NR_read
     ALLOW(__NR_read),
 #endif
+#ifdef __NR_readlink
+    ALLOW(__NR_readlink),
+#endif
 #ifdef __NR_readlinkat
     ALLOW(__NR_readlinkat),
 #endif
@@ -402,6 +471,9 @@ void install_filter_strict(void) {
 #ifdef __NR_removexattr
     ALLOW(__NR_removexattr),
 #endif
+#ifdef __NR_rename
+    ALLOW(__NR_rename),
+#endif
 #ifdef __NR_renameat
     ALLOW(__NR_renameat),
 #endif
@@ -410,6 +482,9 @@ void install_filter_strict(void) {
 #endif
 #ifdef __NR_restart_syscall
     ALLOW(__NR_restart_syscall),
+#endif
+#ifdef __NR_rmdir
+    ALLOW(__NR_rmdir),
 #endif
 #ifdef __NR_rseq
     ALLOW(__NR_rseq),
@@ -464,6 +539,9 @@ void install_filter_strict(void) {
 #endif
 #ifdef __NR_sched_yield
     ALLOW(__NR_sched_yield),
+#endif
+#ifdef __NR_select
+    ALLOW(__NR_select),
 #endif
 #ifdef __NR_sendfile
     ALLOW(__NR_sendfile),
@@ -528,6 +606,9 @@ void install_filter_strict(void) {
 #ifdef __NR_sigaltstack
     ALLOW(__NR_sigaltstack),
 #endif
+#ifdef __NR_signalfd
+    ALLOW(__NR_signalfd),
+#endif
 #ifdef __NR_signalfd4
     ALLOW(__NR_signalfd4),
 #endif
@@ -540,11 +621,17 @@ void install_filter_strict(void) {
 #ifdef __NR_splice
     ALLOW(__NR_splice),
 #endif
+#ifdef __NR_stat
+    ALLOW(__NR_stat),
+#endif
 #ifdef __NR_statfs
     ALLOW(__NR_statfs),
 #endif
 #ifdef __NR_statx
     ALLOW(__NR_statx),
+#endif
+#ifdef __NR_symlink
+    ALLOW(__NR_symlink),
 #endif
 #ifdef __NR_symlinkat
     ALLOW(__NR_symlinkat),
@@ -600,6 +687,9 @@ void install_filter_strict(void) {
 #ifdef __NR_uname
     ALLOW(__NR_uname),
 #endif
+#ifdef __NR_unlink
+    ALLOW(__NR_unlink),
+#endif
 #ifdef __NR_unlinkat
     ALLOW(__NR_unlinkat),
 #endif
@@ -609,8 +699,17 @@ void install_filter_strict(void) {
 #ifdef __NR_userfaultfd
     ALLOW(__NR_userfaultfd),
 #endif
+#ifdef __NR_utime
+    ALLOW(__NR_utime),
+#endif
 #ifdef __NR_utimensat
     ALLOW(__NR_utimensat),
+#endif
+#ifdef __NR_utimes
+    ALLOW(__NR_utimes),
+#endif
+#ifdef __NR_vfork
+    ALLOW(__NR_vfork),
 #endif
 #ifdef __NR_vmsplice
     ALLOW(__NR_vmsplice),

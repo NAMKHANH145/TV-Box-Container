@@ -74,6 +74,8 @@ else echo "FAIL: pids not capped"; FAIL=$((FAIL+1)); fi
 t "net isolated: only lo is left" $MC run --net=isolated --rootfs $BR /bin/sh -c '[ "$(ls /sys/class/net 2>/dev/null)" = "" ] || ip link 2>/dev/null | grep -q "1: lo"'
 t "net new: lo is UP (127.0.0.1 in fib_trie)" $MC run --net=isolated --rootfs $BR /bin/sh -c 'grep -q 127.0.0.1 /proc/net/fib_trie'
 t "seccomp: chan mount" $MC run --rootfs $BR /bin/sh -c '! mount -t proc proc /tmp/m 2>/dev/null'
+t "seccomp strict: allows echo" sh -c "$MC run --rootfs $BR --seccomp=strict /bin/sh -c 'echo strict-ok' | grep -qx strict-ok"
+t "seccomp strict: blocks mount" $MC run --rootfs $BR --seccomp=strict /bin/sh -c '! mount -t proc proc /tmp/m 2>/dev/null'
 $MC run --rootfs $BR /breakout >/dev/null 2>&1
 if [ $? -ne 0 ]; then echo "PASS: breakout blocked"; PASS=$((PASS+1));
 else echo "FAIL: breakout escaped!"; FAIL=$((FAIL+1)); fi
@@ -473,6 +475,8 @@ else
   skip "P1.6 --device with a different host gid (no second device with another gid)" 1
 fi
 rm -rf $FB
+t "P1.6 docker facade dry-run translates --device/--entrypoint" sh -c "$MC docker run --dry-run --device=/dev/null --entrypoint=/bin/sh $ALP -c 'echo ok' | grep -q -- '--device /dev/null'"
+t "P1.6 docker facade rejects an unknown flag" sh -c "! $MC docker run --dry-run --privileged $ALP >/dev/null 2>&1"
 echo "=== P3: runtime-spec + CLI parity ==="
 t "P3.1 --ulimit nofile" $MC run --rootfs $BR --ulimit nofile=32:32 /bin/sh -c '[ "$(ulimit -n)" = 32 ]'
 t "P3.1 invalid --ulimit is rejected" sh -c "! $MC run --rootfs $BR --ulimit bogus=1 /bin/true >/dev/null 2>&1"

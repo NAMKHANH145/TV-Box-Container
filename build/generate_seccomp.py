@@ -193,23 +193,10 @@ def get_syscall_numbers(arch):
 
 def generate_strict_filter(arch, output_file):
     """Generate seccomp_strict.c for the given architecture."""
-    syscalls = get_syscall_numbers(arch)
-    
-    if not syscalls:
-        print(f"Error: No syscall numbers found for {arch}", file=sys.stderr)
-        return False
-    
-    # Filter to only allowed syscalls that exist on this arch, excluding strict deny list
-    allowed = []
-    missing = []
-    for name in sorted(COMMON_ALLOW - STRICT_DENY):
-        if name in syscalls:
-            allowed.append((name, syscalls[name]))
-        else:
-            missing.append(name)
-    
-    if missing:
-        print(f"Info: {len(missing)} syscalls not found on {arch}: {', '.join(missing[:10])}{'...' if len(missing) > 10 else ''}", file=sys.stderr)
+    # Emit every allowed syscall guarded by #ifdef __NR_<name> so the target
+    # compiler's own <sys/syscall.h> selects the exact syscalls that exist on
+    # that architecture (avoiding host-header mismatches on cross builds).
+    allowed = [(name, 0) for name in sorted(COMMON_ALLOW - STRICT_DENY)]
     
     # Architecture audit constant
     arch_const = {

@@ -8,7 +8,7 @@ static int print_version(int json) {
     if (json)
         printf("{\"version\":\"%s\",\"arch\":\"%s\",\"libc\":\"%s\",\"static\":true,"
                "\"features\":[\"namespaces\",\"cgroup-v2\",\"seccomp\",\"bridge\","
-               "\"registry-pull\",\"build\",\"ship\"]}\n",
+               "\"registry-pull\",\"build\",\"ship\",\"docker\"]}\n",
                VERSION, MC_ARCH, MC_LIBC);
     else
         printf("minicontainer %s (%s, %s, static)\n", VERSION, MC_ARCH, MC_LIBC);
@@ -38,6 +38,7 @@ static const struct { const char *name, *syn; } commands[] = {
     { "rmi",      "rmi <name>" },
     { "gc",       "gc [--dry-run] [--all]" },
     { "ship",     "ship --container <id> -o <file>  |  ship --unpack <file>  |  ship --inspect <file>" },
+    { "docker",   "docker run [Docker flags] IMAGE [command...]" },
     { "menu",     "menu        full-screen menu" },
     { "wizard",   "wizard      step-by-step questions" },
     { "setup",    "setup [-y]  check the machine and get a first image" },
@@ -119,6 +120,7 @@ int main(int argc, char **argv) {
         if (argc >= 3 && strcmp(argv[2], "run") == 0) print_run_help(argv[0]);
         else if (argc >= 3 && strcmp(argv[2], "wizard") == 0) print_wizard_help(argv[0]);
         else if (argc >= 3 && strcmp(argv[2], "menu") == 0) print_menu_help(argv[0]);
+        else if (argc >= 3 && strcmp(argv[2], "docker") == 0) print_docker_help(argv[0]);
         else if (idx >= 0 && strcmp(argv[2], "help") != 0)
             printf("Usage: %s %s\n\nAll commands: %s --help\n", argv[0], commands[idx].syn, argv[0]);
         else if (argc >= 3 && strcmp(argv[2], "help") != 0) return unknown_command(argv[0], argv[2]);
@@ -129,6 +131,8 @@ int main(int argc, char **argv) {
         return do_menu(argc, argv);
     if (argc >= 2 && strcmp(argv[1], "setup") == 0)
         return do_setup(argc, argv);
+    if (argc >= 2 && strcmp(argv[1], "docker") == 0)
+        return do_docker(argc, argv);
     if (argc >= 2 && strcmp(argv[1], "wizard") == 0)
         return do_wizard(argc, argv);
     if (argc >= 2 && strcmp(argv[1], "check") == 0) {
@@ -319,7 +323,7 @@ int main(int argc, char **argv) {
     /* Commands removed to keep the runtime small: say so instead of falling
      * through to `run` and complaining about --rootfs. */
     static const char *const gone[] = {
-        "update", "compose", "docker", "sdk", "init", "oci-run", "service", "metrics",
+        "update", "compose", "sdk", "init", "oci-run", "service", "metrics",
         "watchdog", "export", "import", "load", "save", NULL
     };
     for (int g = 0; argc >= 2 && gone[g]; g++) {

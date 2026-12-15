@@ -24,7 +24,7 @@
 #include <linux/seccomp.h>
 
 #define STACK_SIZE (1024 * 1024)
-#define MC_VERSION "2.3.4"
+#define MC_VERSION "3.0.0"
 
 /* Compile-time target arch/libc — used by `--version`, `check`,
  * `ship` and the rootfs arch guard in run.c. */
@@ -177,7 +177,8 @@ int pid_running(pid_t pid);
  * Returns 0 on success, -1 if missing/not ELF/unknown arch. */
 int elf_arch(const char *path, char *out, size_t n);
 int do_check(int json);
-void install_filter (void);
+void install_filter(void);
+void install_filter_strict(void);
 
 int child_fn(void *arg);
 void userns_map(pid_t child, const struct cfg *c);
@@ -274,10 +275,13 @@ void log_purge(const char *statedir);
 void parse_args(int argc, char **argv, struct cfg *c);
 void print_usage(const char *prog);
 void print_run_help(const char *prog);
+void print_docker_help(const char *prog);
+int do_docker(int argc, char **argv);
 void print_wizard_help(const char *prog);
 void print_menu_help(const char *prog);
 
 int valid_name(const char *s);
+int valid_arch(const char *s);
 int run_wait(char *const av[]);
 int run_capture(char *const av[], char *out, size_t n);
 /* snprintf into a path buffer; -1 when truncated. */
