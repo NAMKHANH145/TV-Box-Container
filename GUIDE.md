@@ -1,7 +1,7 @@
 # GUIDE.md — Hướng dẫn sử dụng minicontainer
 
 Hướng dẫn đầy đủ: build, deploy, mọi lệnh CLI kèm ví dụ, profile rootfs, test/soak/bench, kết nối box
-và xử lý sự cố. Kiến trúc bên trong xem `docs/FINAL.md`; lịch sử kế hoạch xem `docs/PLAN.md`.
+và xử lý sự cố. Kiến trúc bên trong xem `FINAL.md`; lịch sử kế hoạch xem `PLAN.md`.
 
 Mọi lệnh chạy **trên box** đều cần `root` (namespaces + cgroup + mount). Mọi lệnh build chạy **trên laptop**.
 
