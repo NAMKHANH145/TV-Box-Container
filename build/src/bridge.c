@@ -56,7 +56,7 @@ static int run_ipt(char *const argv[]) {
 }
 
 static int has_iptables(void) {
-    char *av[] = { "/usr/sbin/iptables", "--version", NULL };
+    char *av[] = { "iptables", "--version", NULL };
     return run_ipt(av) == 0;
 }
 

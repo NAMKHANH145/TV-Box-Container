@@ -25,7 +25,7 @@ struct delta_list {
 /* ---- shell helpers ---------------------------------------------------- */
 
 static int mkdir_p(const char *p) {
-    char *const a[] = { "/usr/bin/mkdir", "-p", (char *)p, NULL };
+    char *const a[] = { "mkdir", "-p", (char *)p, NULL };
     return run_wait(a) == 0 ? 0 : -1;
 }
 

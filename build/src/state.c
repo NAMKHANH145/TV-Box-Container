@@ -624,7 +624,7 @@ static void drop_shipped_rootfs(const char *id, const char *rootfs) {
     if (!rootfs[0] || strcmp(rootfs, want) != 0) return;
     char dir[PATH_MAX];
     snprintf(dir, sizeof dir, "%s/containers/%s", img_base(), id);
-    char *rm[] = { "/usr/bin/rm", "-rf", dir, NULL };
+    char *rm[] = { "rm", "-rf", dir, NULL };
     run_wait(rm);
 }
 
@@ -869,7 +869,7 @@ static int gc_build_cache(int dry, unsigned long long *bytes) {
         if (fmt_path(sub, sizeof sub, "%s/%s", dir, e->d_name) < 0) continue;
         *bytes += du_path(sub);
         if (dry) { printf("gc: build-cache/%s [dry-run]\n", e->d_name); n++; continue; }
-        char *const rm[] = { "/usr/bin/rm", "-rf", sub, NULL };
+        char *const rm[] = { "rm", "-rf", sub, NULL };
         run_wait(rm);
         printf("gc: build-cache/%s removed\n", e->d_name);
         n++;

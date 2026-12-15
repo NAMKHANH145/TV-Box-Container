@@ -16,8 +16,10 @@ and initial image-selection capabilities, plus new bug fixes.
   `setup` offers numbered starter images interactively, and `wizard` displays catalog choices.
 - **`--seccomp=strict` allow-list** (`build/generate_seccomp.py`, `src/seccomp_strict_*.c`) and
   **`docker run` facade** (`src/docker.c`, `smoke-docker.sh`, `test-compat.sh` facade checks).
-- **Root-level architecture & planning docs:** kept `FINAL.md`, `PLAN.md`, `PLAN_FINAL.md`,
-  `PLAN_NOV22.md`, `REF_MANUAL.md`, `REPRODUCIBLE.md`, `TASK.md` at repository root.
+- **Consolidated documentation:** kept core root guides (`README.md`, `GUIDE.md`, `COMPAT.md`,
+  `FINAL.md`, `AGENTS.md`, `CHANGELOG.md`, `REPRODUCIBLE.md`, `SECURITY.md`, `CONTRIBUTING.md`,
+  `CODE_OF_CONDUCT.md`) and replaced 32 redundant planning/phase/audit markdown files with
+  `progress/HISTORY.md` and compacted `progress/VERIFICATION_LOG.md`.
 
 ### Removed vs 2.3.4 (`main`, breaking CLI change -> `3.0.0`)
 
@@ -39,6 +41,10 @@ and initial image-selection capabilities, plus new bug fixes.
   `UI_PAGE(...)` so array out-of-bounds reads cannot recur.
 - **`TEST_HEAVY/heavy.sh`:** `elf_census()` now counts `ET_EXEC`/`ET_DYN` and skips upstream
   `/usr/local/go/src/` and `*/testdata/*` fixtures in `golang:1.23-alpine`.
+- **Helper binary `PATH` lookup (`build/src/{bridge,build,img,layer,menu,multiarch,pull,registry,ship,shipwheel,state}.c`):**
+  replaced hardcoded `/usr/bin/*` and `/usr/sbin/iptables` with bare command names resolved under
+  the sanitized `PATH` in `run_wait`/`run_capture`, fixing `ship` / `tar` / `rm` / `cp` / `mkdir` on
+  pre-usr-merge distributions (verified on Ubuntu 18.04 / Jetson `4.9.337-tegra`).
 
 ## Unreleased — tối giản (branch `toi-gian`, 2026-12-12)
 

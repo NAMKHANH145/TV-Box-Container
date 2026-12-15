@@ -99,14 +99,12 @@ The numbers in this repository were produced on:
 - Four architectures build under the 336 KiB gate (300 KiB before v2.2.0): aarch64 277,400 / armv7l 260,092 /
   riscv64 248,696 / x86_64 253,136 bytes at v2.1.0 (aarch64 is 329,584 B at v2.2.0), and
   `install.sh` installs the right asset for each.
-- `build/smoke-ui.sh` (28 checks) runs without root on every push.
-- Slim build (2026-12-12): `docker`, `sdk`, `init`, `oci-run`, `service`, `metrics`, `watchdog`,
-  `export`/`import`, `load`/`save`, signature checks and `--seccomp=strict` were removed; `test.sh`
-  now has 146 `t` cases. Not yet re-measured on the box: the figures above are from before.
-
-At v2.2.0 `test.sh` grew from 196 to **204 cases** and `test-compat.sh` from 11 to **14**; both were
-re-measured on the box (see above). Still pending: the 24 h soak (`ITER=117000`, started
-2026-12-06 23:49 box time; live rows in [SOAK_LIVE.md](progress/SOAK_LIVE.md)).
+- `build/smoke-docker.sh` (23 checks) and `build/smoke-ui.sh` (30 checks) run without root on every push.
+- `v3.0.0` (`integrate/slim-v3`, 2026-12-15): Slim-First build keeping core + UX + `ship` + `shipwheel`
+  + `TEST_HEAVY` + `mac/`, plus selective restores of `docker run` facade, `--seccomp=strict`, and
+  `catalog/apps.json` v2. Removed from binary: `sdk`, `init`, `oci-run`, `service`, `metrics`/journald,
+  `watchdog` CLI, `export`/`import`, `load`/`save`, and minisign (`--sig`/`--verify`). CI 4-arch gate:
+  368,640 B (360 KiB).
 
 Still pending: 24 h soak (deferred on purpose). See
 [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md).

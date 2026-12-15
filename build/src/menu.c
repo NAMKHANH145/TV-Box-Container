@@ -1819,7 +1819,7 @@ static int ui_catalog_load(struct ui_app *apps, int max, int refresh, char *msg,
         if (slash) { *slash = 0; ui_mkdir_p(mp); }
         char tmp[PATH_MAX], err[256] = "";
         snprintf(tmp, sizeof tmp, "%s.tmp", path);
-        char *c[] = { (char *)"/usr/bin/curl", (char *)"-fsSL", (char *)"--max-time", (char *)"12",
+        char *c[] = { (char *)"curl", (char *)"-fsSL", (char *)"--max-time", (char *)"12",
                       (char *)"-o", tmp, (char *)ui_catalog_url(), NULL };
         if (run_capture(c, err, sizeof err) == 0) {
             rename(tmp, path);
@@ -2273,7 +2273,7 @@ static void ui_ship_done(const char *out) {
     if (stat(out, &st) == 0)
         snprintf(size, sizeof size, "%lld.%lld MB", (long long)st.st_size / 1048576LL,
                  ((long long)st.st_size % 1048576LL) * 10 / 1048576LL);
-    char *const sh[] = { "/usr/bin/sha256sum", (char *)out, NULL };
+    char *const sh[] = { "sha256sum", (char *)out, NULL };
     char hex[80] = "";
     if (run_capture(sh, buf, sizeof buf) == 0) {
         memcpy(hex, buf, strlen(buf) < 64 ? strlen(buf) : 64);
@@ -2460,7 +2460,7 @@ static void ui_act_update(void) {
     if (!url || !*url)
         url = "https://api.github.com/repos/NAMKHANH145/TV-Box-Container/releases/latest";
     char body[8192] = "";
-    char *c[] = { (char *)"/usr/bin/curl", (char *)"-fsSL", (char *)"--max-time", (char *)"12",
+    char *c[] = { (char *)"curl", (char *)"-fsSL", (char *)"--max-time", (char *)"12",
                   (char *)url, NULL };
     run_capture(c, body, sizeof body);
     char latest[64] = "";

@@ -116,7 +116,7 @@ static void write_config_side(const char *js, jsmntok_t *t, int ntok, const char
 static int verify_blob(const char *stage, const char *rel, const char *digest) {
     char full[PATH_MAX];
     if (fmt_path(full, sizeof full, "%s/%s", stage, rel) >= (int)sizeof full) return -1;
-    char *const av[] = { "/usr/bin/sha256sum", full, NULL };
+    char *const av[] = { "sha256sum", full, NULL };
     char out[BUF_SIZE_XLARGE];
     if (run_capture(av, out, sizeof out) != 0) return -1;
     const char *want = strncmp(digest, "sha256:", 7) == 0 ? digest + 7 : digest;
@@ -295,7 +295,7 @@ picked: {
     fmt_path(dir, sizeof dir, "%s/images/%s", img_base(), name);
     fmt_path(rootfs, sizeof rootfs, "%s/rootfs", dir);
     {
-        char *const rav[] = { "/usr/bin/rm", "-rf", dir, NULL };
+        char *const rav[] = { "rm", "-rf", dir, NULL };
         run_wait(rav);
     }
     if (mkdir(dir, 0755) < 0 || mkdir(rootfs, 0755) < 0) {
@@ -308,7 +308,7 @@ picked: {
         printf("  layer %d/%d\n", i + 1, nlayers);
         if (layer_apply(full, rootfs) < 0) {
             fprintf(stderr, "minicontainer: image: layer %d failed\n", i + 1);
-            char *const rav[] = { "/usr/bin/rm", "-rf", dir, NULL };
+            char *const rav[] = { "rm", "-rf", dir, NULL };
             run_wait(rav);
             goto out;
         }
@@ -318,7 +318,7 @@ picked: {
     fmt_path(src, sizeof src, "%s/%s", stage, cfg_rel);
     fmt_path(dst, sizeof dst, "%s/config.json", dir);
     {
-        char *const cav[] = { "/usr/bin/cp", "-f", src, dst, NULL };
+        char *const cav[] = { "cp", "-f", src, dst, NULL };
         if (run_wait(cav) != 0) {
             fprintf(stderr, "minicontainer: image: cannot store config.json\n");
             goto out;
@@ -462,7 +462,7 @@ int do_rmi(const char *name) {
         }
         closedir(sd);
     }
-    char *const av[] = { "/usr/bin/rm", "-rf", "--", dir, NULL };
+    char *const av[] = { "rm", "-rf", "--", dir, NULL };
     if (run_wait(av) != 0) {
         fprintf(stderr, "minicontainer: rmi: cannot remove %s\n", dir);
         return 1;

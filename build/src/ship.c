@@ -77,12 +77,12 @@ static int ship_rewrite_rootfs(const char *cfg, const char *root) {
 }
 
 static int ship_cp(const char *src, const char *dst) {
-    char *const cp[] = { "/usr/bin/cp", "-f", (char *)src, (char *)dst, NULL };
+    char *const cp[] = { "cp", "-f", (char *)src, (char *)dst, NULL };
     return run_wait(cp);
 }
 
 static int ship_mkdirs(const char *dir) {
-    char *const mk[] = { "/usr/bin/mkdir", "-p", (char *)dir, NULL };
+    char *const mk[] = { "mkdir", "-p", (char *)dir, NULL };
     return run_wait(mk);
 }
 
@@ -186,7 +186,7 @@ static int portable_copy(const char *srcroot, const char *rel, const char *dstag
         chmod(dst, st.st_mode & 07777);
         return 0;
     }
-    char *const cp[] = { "/usr/bin/cp", "-a", src, dst, NULL };
+    char *const cp[] = { "cp", "-a", src, dst, NULL };
     return run_wait(cp);
 }
 
@@ -208,7 +208,7 @@ static int portable_apply(const char *listdir, const char *filesdir, const char 
         char dst[PATH_MAX];
         if (fmt_path(dst, sizeof dst, "%s/%s", dstroot, rel) < 0) { rc = -1; break; }
         if (op == 'D') {
-            char *const rm[] = { "/usr/bin/rm", "-rf", dst, NULL };
+            char *const rm[] = { "rm", "-rf", dst, NULL };
             run_wait(rm);
             continue;
         }
@@ -447,7 +447,7 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
             continue;
         }
         {   /* the base for this CPU, then this container's own files on top */
-            char *const cp[] = { "/usr/bin/cp", "-a", base, aroot, NULL };
+            char *const cp[] = { "cp", "-a", base, aroot, NULL };
             if (run_wait(cp) != 0) {
                 fprintf(stderr, "minicontainer: ship: cannot copy the %s base\n", archs[ai]);
                 continue;
@@ -477,7 +477,7 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
             if (pl.v[i][0] == 'D') {
                 char dst[PATH_MAX];
                 if (fmt_path(dst, sizeof dst, "%s/%s", aroot, rel) == 0) {
-                    char *const rm[] = { "/usr/bin/rm", "-rf", dst, NULL };
+                    char *const rm[] = { "rm", "-rf", dst, NULL };
                     run_wait(rm);
                 }
                 continue;
@@ -521,13 +521,13 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         fmt_path(ctar, sizeof ctar, "%s/container-%s.tar", adir, archs[ai]);
         fmt_path(ttmp, sizeof ttmp, "%s/.container-%s.tar", stage, archs[ai]);
         {
-            char *const tav[] = { "/usr/bin/tar", "-cf", ttmp, "-C", adir,
+            char *const tav[] = { "tar", "-cf", ttmp, "-C", adir,
                                   "--numeric-owner", "--xattrs", "--xattrs-include=*", ".", NULL };
             if (run_wait(tav) != 0) {
                 fprintf(stderr, "minicontainer: ship: cannot archive %s\n", archs[ai]);
                 continue;
             }
-            char *const rmv[] = { "/usr/bin/rm", "-rf", adir, NULL };
+            char *const rmv[] = { "rm", "-rf", adir, NULL };
             if (run_wait(rmv) != 0 || ship_mkdirs(adir) != 0 || rename(ttmp, ctar) != 0) {
                 fprintf(stderr, "minicontainer: ship: cannot stage %s\n", archs[ai]);
                 continue;
@@ -535,7 +535,7 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         }
         char hex[65] = "", buf[BUF_SIZE_XLARGE];
         {
-            char *const sh[] = { "/usr/bin/sha256sum", ctar, NULL };
+            char *const sh[] = { "sha256sum", ctar, NULL };
             if (run_capture(sh, buf, sizeof buf) != 0 || strlen(buf) < 64) {
                 fprintf(stderr, "minicontainer: ship: cannot hash %s\n", archs[ai]);
                 continue;
@@ -583,7 +583,7 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
          * must not leave a truncated bundle that looks finished. */
         char otmp[PATH_MAX];
         if (fmt_path(otmp, sizeof otmp, "%s.part", out) < 0) goto out;
-        char *const tav2[] = { "/usr/bin/tar", "-czf", otmp, "-C", stage, ".", NULL };
+        char *const tav2[] = { "tar", "-czf", otmp, "-C", stage, ".", NULL };
         if (run_wait(tav2) != 0 || rename(otmp, out) != 0) {
             fprintf(stderr, "minicontainer: ship: cannot write %s\n", out);
             unlink(otmp);
@@ -595,7 +595,7 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
     rc = 0;
 out:
     {
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const r[] = { "rm", "-rf", stage, NULL };
         run_wait(r);
     }
     pyw_free(wplan);
@@ -647,16 +647,16 @@ int do_ship_unpack(const char *bundle) {
         fprintf(stderr, "minicontainer: unpack: mkdtemp: %s\n", strerror(errno));
         return 1;
     }
-    char *const tav[] = { "/usr/bin/tar", "-xf", (char *)bundle, "-C", stage, NULL };
+    char *const tav[] = { "tar", "-xf", (char *)bundle, "-C", stage, NULL };
     if (run_wait(tav) != 0) {
         fprintf(stderr, "minicontainer: unpack: cannot read %s\n", bundle);
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const r[] = { "rm", "-rf", stage, NULL };
         run_wait(r);
         return 1;
     }
     struct ship_manifest m;
     if (ship_manifest_read(stage, &m) < 0) {
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const r[] = { "rm", "-rf", stage, NULL };
         run_wait(r);
         fprintf(stderr, "minicontainer: unpack: %s has no manifest.json - not a bundle made by "
                         "`ship --container`\n", bundle);
@@ -674,7 +674,7 @@ int do_ship_unpack(const char *bundle) {
                     "  Pack it again for this CPU:  minicontainer ship --container <id>"
                     " --arch=%s -o <file>\n",
                     vhave, MC_ARCH, MC_ARCH);
-            char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+            char *const r[] = { "rm", "-rf", stage, NULL };
             run_wait(r);
             return 1;
         }
@@ -691,7 +691,7 @@ int do_ship_unpack(const char *bundle) {
                 access(base, F_OK) != 0) {
                 fprintf(stderr, "minicontainer: unpack: base image '%s' is not here and could not be"
                                 " pulled.\n  Get it once:  minicontainer pull %s\n", m.base, m.base);
-                char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+                char *const r[] = { "rm", "-rf", stage, NULL };
                 run_wait(r);
                 return 1;
             }
@@ -701,16 +701,16 @@ int do_ship_unpack(const char *bundle) {
         fmt_path(delta, sizeof delta, "%s/delta-files", stage);
         fmt_path(ctar, sizeof ctar, "%s/container.tar", stage);
         if (ship_mkdirs(cdir) != 0) {
-            char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+            char *const r[] = { "rm", "-rf", stage, NULL };
             run_wait(r);
             return 1;
         }
         {
-            char *const tx[] = { "/usr/bin/tar", "-xf", ctar, "-C", cdir,
+            char *const tx[] = { "tar", "-xf", ctar, "-C", cdir,
                                  "--numeric-owner", "--xattrs", "--xattrs-include=*", NULL };
             if (run_wait(tx) != 0) {
                 fprintf(stderr, "minicontainer: unpack: extraction failed\n");
-                char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+                char *const r[] = { "rm", "-rf", stage, NULL };
                 run_wait(r);
                 return 1;
             }
@@ -719,51 +719,51 @@ int do_ship_unpack(const char *bundle) {
             char d0[PATH_MAX];
             fmt_path(d0, sizeof d0, "%s/rootfs", cdir);
             if (rename(d0, delta) != 0) {
-                char *const cp[] = { "/usr/bin/cp", "-a", d0, delta, NULL };
+                char *const cp[] = { "cp", "-a", d0, delta, NULL };
                 if (run_wait(cp) != 0) {
                     fprintf(stderr, "minicontainer: unpack: cannot read the delta\n");
-                    char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+                    char *const r[] = { "rm", "-rf", stage, NULL };
                     run_wait(r);
                     return 1;
                 }
-                char *const rr[] = { "/usr/bin/rm", "-rf", d0, NULL };
+                char *const rr[] = { "rm", "-rf", d0, NULL };
                 run_wait(rr);
             }
-            char *const cp[] = { "/usr/bin/cp", "-a", base, d0, NULL };
+            char *const cp[] = { "cp", "-a", base, d0, NULL };
             if (run_wait(cp) != 0) {
                 fprintf(stderr, "minicontainer: unpack: cannot copy the base image\n");
-                char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+                char *const r[] = { "rm", "-rf", stage, NULL };
                 run_wait(r);
                 return 1;
             }
             if (portable_apply(cdir, delta, d0) != 0) {
                 fprintf(stderr, "minicontainer: unpack: cannot apply the delta\n");
-                char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+                char *const r[] = { "rm", "-rf", stage, NULL };
                 run_wait(r);
                 return 1;
             }
         }
         {   /* Hand the shared install path a complete container.tar: it checks the
              * hash, extracts it, then moves rootfs/ into place. */
-            char *const r2[] = { "/usr/bin/rm", "-rf", delta, NULL };
+            char *const r2[] = { "rm", "-rf", delta, NULL };
             run_wait(r2);
-            char *const ht[] = { "/usr/bin/tar", "-cf", ctar, "-C", cdir,
+            char *const ht[] = { "tar", "-cf", ctar, "-C", cdir,
                                  "--numeric-owner", "--xattrs", "--xattrs-include=*", ".", NULL };
             if (run_wait(ht) != 0) {
                 fprintf(stderr, "minicontainer: unpack: cannot repack the composed rootfs\n");
-                char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+                char *const r[] = { "rm", "-rf", stage, NULL };
                 run_wait(r);
                 return 1;
             }
             char hb[BUF_SIZE_XLARGE];
-            char *const sh[] = { "/usr/bin/sha256sum", ctar, NULL };
+            char *const sh[] = { "sha256sum", ctar, NULL };
             if (run_capture(sh, hb, sizeof hb) == 0 && strlen(hb) >= 64)
                 snprintf(m.sha, sizeof m.sha, "%.64s", hb);
         }
         snprintf(m.kind, sizeof m.kind, "container");   /* the rest of the install path is the same */
     }
     if (strcmp(m.kind, "container") != 0) {
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const r[] = { "rm", "-rf", stage, NULL };
         run_wait(r);
         fprintf(stderr, "minicontainer: unpack: %s is an image bundle (kind '%s'); this build only\n"
                         "  unpacks containers made by `ship --container`. Pull the image instead.\n",
@@ -781,23 +781,23 @@ int do_ship_unpack(const char *bundle) {
                 "     minicontainer ship --container <id> --portable -o <file>\n"
                 "  (that one carries the base image name plus your own files)\n",
                 m.arch, MC_ARCH);
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const r[] = { "rm", "-rf", stage, NULL };
         run_wait(r);
         return 1;
     }
     if (!valid_name(m.name) || !m.sha[0]) {
         fprintf(stderr, "minicontainer: unpack: manifest missing name/sha256\n");
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const r[] = { "rm", "-rf", stage, NULL };
         run_wait(r);
         return 1;
     }
     char ctar[PATH_MAX], hex[65] = "", buf[BUF_SIZE_XLARGE];
     fmt_path(ctar, sizeof ctar, "%s/%s", stage, tarname);
     {
-        char *const sh[] = { "/usr/bin/sha256sum", ctar, NULL };
+        char *const sh[] = { "sha256sum", ctar, NULL };
         if (run_capture(sh, buf, sizeof buf) != 0 || strlen(buf) < 64) {
             fprintf(stderr, "minicontainer: unpack: container.tar missing\n");
-            char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+            char *const r[] = { "rm", "-rf", stage, NULL };
             run_wait(r);
             return 1;
         }
@@ -807,23 +807,23 @@ int do_ship_unpack(const char *bundle) {
     if (strcmp(hex, m.sha) != 0) {
         fprintf(stderr, "minicontainer: unpack: sha256 mismatch\n  expected: %s\n  actual  : %s\n",
                 m.sha, hex);
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const r[] = { "rm", "-rf", stage, NULL };
         run_wait(r);
         return 1;
     }
     char cdir[PATH_MAX];
     fmt_path(cdir, sizeof cdir, "%s/c", stage);
     if (ship_mkdirs(cdir) != 0) {
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const r[] = { "rm", "-rf", stage, NULL };
         run_wait(r);
         return 1;
     }
     {
-        char *const tx[] = { "/usr/bin/tar", "-xf", ctar, "-C", cdir,
+        char *const tx[] = { "tar", "-xf", ctar, "-C", cdir,
                              "--numeric-owner", "--xattrs", "--xattrs-include=*", NULL };
         if (run_wait(tx) != 0) {
             fprintf(stderr, "minicontainer: unpack: extraction failed\n");
-            char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+            char *const r[] = { "rm", "-rf", stage, NULL };
             run_wait(r);
             return 1;
         }
@@ -841,7 +841,7 @@ int do_ship_unpack(const char *bundle) {
     }
     if (!final[0]) {
         fprintf(stderr, "minicontainer: unpack: too many copies of '%s' already here\n", m.name);
-        char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const r[] = { "rm", "-rf", stage, NULL };
         run_wait(r);
         return 1;
     }
@@ -854,9 +854,9 @@ int do_ship_unpack(const char *bundle) {
     if (ship_mkdirs(dstparent) == 0) {
         if (rename(croot, dstroot) == 0) ok = 1;
         else {
-            char *const cp[] = { "/usr/bin/cp", "-a", croot, dstroot, NULL };
+            char *const cp[] = { "cp", "-a", croot, dstroot, NULL };
             if (run_wait(cp) == 0) {
-                char *const rr[] = { "/usr/bin/rm", "-rf", croot, NULL };
+                char *const rr[] = { "rm", "-rf", croot, NULL };
                 run_wait(rr);
                 ok = 1;
             }
@@ -871,11 +871,11 @@ int do_ship_unpack(const char *bundle) {
     if (!ok || ship_mkdirs(dststate) != 0 || ship_cp(srcfg, dstcfg) != 0 ||
         ship_cp(srcargv, dstargv) != 0 || ship_rewrite_rootfs(dstcfg, dstroot) != 0) {
         fprintf(stderr, "minicontainer: unpack: cannot install the container\n");
-        char *const r1[] = { "/usr/bin/rm", "-rf", dstparent, NULL };
+        char *const r1[] = { "rm", "-rf", dstparent, NULL };
         run_wait(r1);
-        char *const r2[] = { "/usr/bin/rm", "-rf", dststate, NULL };
+        char *const r2[] = { "rm", "-rf", dststate, NULL };
         run_wait(r2);
-        char *const r3[] = { "/usr/bin/rm", "-rf", stage, NULL };
+        char *const r3[] = { "rm", "-rf", stage, NULL };
         run_wait(r3);
         return 1;
     }
@@ -911,7 +911,7 @@ int do_ship_unpack(const char *bundle) {
             fclose(cf);
         }
     }
-    char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+    char *const r[] = { "rm", "-rf", stage, NULL };
     run_wait(r);
     printf("unpacked: %s (stopped)\n", final);
     printf("  files: %s\n", dstroot);
@@ -925,7 +925,7 @@ int do_ship_inspect(const char *bundle) {
         fprintf(stderr, "minicontainer: inspect: mkdtemp: %s\n", strerror(errno));
         return 1;
     }
-    char *const tav[] = { "/usr/bin/tar", "-xf", (char *)bundle, "-C", stage, NULL };
+    char *const tav[] = { "tar", "-xf", (char *)bundle, "-C", stage, NULL };
     int rc = 1;
     if (run_wait(tav) != 0) {
         fprintf(stderr, "minicontainer: inspect: cannot read %s\n", bundle);
@@ -966,7 +966,7 @@ int do_ship_inspect(const char *bundle) {
             rc = 0;
         }
     }
-    char *const r[] = { "/usr/bin/rm", "-rf", stage, NULL };
+    char *const r[] = { "rm", "-rf", stage, NULL };
     run_wait(r);
     return rc;
 }

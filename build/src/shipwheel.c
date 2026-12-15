@@ -378,7 +378,7 @@ int pyw_install(const struct pyw *p, const char *rootfs, const char *arch, const
             fprintf(stderr, "ship: could not fetch the %s wheels (pip exit %d). Each package above needs a\n"
                             "      wheel for %s (%s) on its index; one without it must be built on a %s machine.\n",
                     arch, rc, arch, musl ? "musl" : "glibc", arch);
-            char *const rm[] = { "/usr/bin/rm", "-rf", tdir, NULL };
+            char *const rm[] = { "rm", "-rf", tdir, NULL };
             run_wait(rm);
             return -1;
         }
@@ -386,14 +386,14 @@ int pyw_install(const struct pyw *p, const char *rootfs, const char *arch, const
          * container's own (text) copies already travel with it. */
         char tbin[PATH_MAX], dst[PATH_MAX], src[PATH_MAX];
         fmt_path(tbin, sizeof tbin, "%s/bin", tdir);
-        char *const rmb[] = { "/usr/bin/rm", "-rf", tbin, NULL };
+        char *const rmb[] = { "rm", "-rf", tbin, NULL };
         run_wait(rmb);
         if (fmt_path(dst, sizeof dst, "%s/%s", aroot, p->d[i].sp) < 0 ||
             fmt_path(src, sizeof src, "%s/.", tdir) < 0) return -1;
-        char *const mk[] = { "/usr/bin/mkdir", "-p", dst, NULL };
-        char *const cp[] = { "/usr/bin/cp", "-a", src, dst, NULL };
+        char *const mk[] = { "mkdir", "-p", dst, NULL };
+        char *const cp[] = { "cp", "-a", src, dst, NULL };
         int crc = run_wait(mk) == 0 ? run_wait(cp) : -1;
-        char *const rm[] = { "/usr/bin/rm", "-rf", tdir, NULL };
+        char *const rm[] = { "rm", "-rf", tdir, NULL };
         run_wait(rm);
         if (crc != 0) {
             fprintf(stderr, "ship: cannot place the %s wheels in /%s\n", arch, p->d[i].sp);

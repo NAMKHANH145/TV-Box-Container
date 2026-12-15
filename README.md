@@ -218,7 +218,7 @@ Cross builds, release builds and the CI toolchain: [GUIDE.md](GUIDE.md) §2 and
 | [COMPAT.md](COMPAT.md) | kernel/arch/feature matrix, each row with a command that proves it |
 | [CHANGELOG.md](CHANGELOG.md) | what changed in each version |
 | [FINAL.md](FINAL.md) | architecture: modules, syscall flow of `run`, kernel traps, evidence |
-| [PLAN.md](PLAN.md) · [TASK.md](TASK.md) | plans, task split, report and slides of the course project |
+| [progress/HISTORY.md](progress/HISTORY.md) · [docs/](docs/) | historical milestones, report and slides |
 | [progress/](progress/) | phase logs and every measured number (history, not current state) |
 | [catalog/](catalog/) | curated v2 starter image catalog (`base`, `web`, `iot`, `data`, `dev`) |
 | [TEST_HEAVY/](TEST_HEAVY/) · [mac/](mac/) | heavy apps (ML, Java, Go, Node) shipped across CPUs · running it on a Mac |

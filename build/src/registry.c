@@ -87,7 +87,7 @@ static int http_get(const char *url, const char *dst, const char *tok,
 
     char *av[32];
     int k = 0;
-    av[k++] = "/usr/bin/curl";
+    av[k++] = "curl";
     av[k++] = "-sS";
     av[k++] = "-L";
     av[k++] = "--max-time";
@@ -132,7 +132,7 @@ static int hdr_param(const char *hdr, const char *name, char *out, size_t n) {
 static int file_has(const char *p) { return access(p, R_OK) == 0; }
 
 static int sha256_of(const char *path, char out[65]) {
-    char *const av[] = { "/usr/bin/sha256sum", (char *)path, NULL };
+    char *const av[] = { "sha256sum", (char *)path, NULL };
     char buf[BUF_SIZE_XLARGE];
     if (run_capture(av, buf, sizeof buf) != 0) return -1;
     if (strlen(buf) < 64) return -1;
@@ -377,8 +377,8 @@ int do_pull_registry(const char *refstr, const char *platform) {
         fprintf(stderr, "minicontainer: pull: invalid image name: %s\n", refstr);
         return 1;
     }
-    if (!file_has("/usr/bin/curl")) {
-        fprintf(stderr, "minicontainer: pull: needs /usr/bin/curl to download from the registry"
+    if (access("/usr/bin/curl", X_OK) != 0 && access("/bin/curl", X_OK) != 0) {
+        fprintf(stderr, "minicontainer: pull: needs curl to download from the registry"
                         " (apt install curl)\n");
         return 1;
     }
@@ -407,7 +407,7 @@ int do_pull_registry(const char *refstr, const char *platform) {
 
     char blobdir[PATH_MAX];
     fmt_path(blobdir, sizeof blobdir, "%s/blobs/sha256", dir);
-    char *const mkd[] = { "/usr/bin/mkdir", "-p", blobdir, NULL };
+    char *const mkd[] = { "mkdir", "-p", blobdir, NULL };
     if (run_wait(mkd) != 0) {
         fprintf(stderr, "minicontainer: pull: cannot create %s\n", blobdir);
         close(lfd);
@@ -486,7 +486,7 @@ int do_pull_registry(const char *refstr, const char *platform) {
 
 out:
     if (rc == 0) {
-        char *const rmv[] = { "/usr/bin/rm", "-rf", dir, NULL };
+        char *const rmv[] = { "rm", "-rf", dir, NULL };
         run_wait(rmv);
     } else {
         fprintf(stderr, "minicontainer: pull: keeping %s so the next attempt can resume\n", dir);

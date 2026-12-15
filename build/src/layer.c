@@ -31,7 +31,7 @@ static int wipe(const char *rootfs, const char *rel) {
     if (!rel_ok(rel)) return -1;
     char full[PATH_MAX * 2];
     if (snprintf(full, sizeof full, "%s/%s", rootfs, rel) >= (int)sizeof full) return -1;
-    char *const av[] = { "/usr/bin/rm", "-rf", "--", full, NULL };
+    char *const av[] = { "rm", "-rf", "--", full, NULL };
     return run_wait(av);
 }
 
@@ -109,7 +109,7 @@ int layer_apply(const char *blob, const char *rootfs) {
     if (tar_stream(blob, 0, wh_cb, &c) < 0) return -1;
     if (tar_stream(blob, 1, type_cb, NULL) < 0) return -1;
 
-    char *const av[] = { "/usr/bin/tar", "-xf", (char *)blob, "-C", (char *)rootfs,
+    char *const av[] = { "tar", "-xf", (char *)blob, "-C", (char *)rootfs,
                          "--exclude=.wh.*", "--xattrs", "--xattrs-include=*",
                          "--numeric-owner", NULL };
     int rc = run_wait(av);
