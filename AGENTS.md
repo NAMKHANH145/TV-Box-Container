@@ -1,4 +1,4 @@
-# AGENTS.md — Bàn giao dự án minicontainer (`v3.0.0`)
+# AGENTS.md — Bàn giao dự án minicontainer (`v2.4.0`)
 
 > Đọc file này trước khi làm bất cứ gì. `minicontainer` là container runtime zero-daemon bằng C
 > cho TV Box Amlogic S905W (`aarch64`, 1.8 GB RAM, kernel `6.18.38-meson64`, cgroup v2) và Linux `x86_64`.
@@ -12,7 +12,7 @@
 5. `CHANGELOG.md` & `progress/VERIFICATION_LOG.md` — thay đổi và số đo kiểm chứng thật.
 6. `progress/HISTORY.md` — tóm tắt lịch sử Phase 1–16 và các phiên bản cũ.
 
-## 2. Trạng thái v3.0.0 (branch `integrate/slim-v3`, 2026-12-15)
+## 2. Trạng thái v2.4.0 (Slim-First, 2026-12-16)
 
 - **Kiến trúc Slim-First:** lấy nền tối giản `toi-gian` + giữ trọn UX/`ship`/`shipwheel`/`mac/`/`TEST_HEAVY/`
   của `herychu` + khôi phục có chọn lọc:

@@ -100,7 +100,7 @@ The numbers in this repository were produced on:
   riscv64 248,696 / x86_64 253,136 bytes at v2.1.0 (aarch64 is 329,584 B at v2.2.0), and
   `install.sh` installs the right asset for each.
 - `build/smoke-docker.sh` (23 checks) and `build/smoke-ui.sh` (30 checks) run without root on every push.
-- `v3.0.0` (`integrate/slim-v3`, 2026-12-15): Slim-First build keeping core + UX + `ship` + `shipwheel`
+- `v2.4.0` (2026-12-16): Slim-First build keeping core + UX + `ship` + `shipwheel`
   + `TEST_HEAVY` + `mac/`, plus selective restores of `docker run` facade, `--seccomp=strict`, and
   `catalog/apps.json` v2. Removed from binary: `sdk`, `init`, `oci-run`, `service`, `metrics`/journald,
   `watchdog` CLI, `export`/`import`, `load`/`save`, and minisign (`--sig`/`--verify`). CI 4-arch gate:

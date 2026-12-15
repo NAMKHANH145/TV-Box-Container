@@ -377,8 +377,10 @@ JSON
 
     # 21b. A whole-rootfs bundle from another architecture is refused, and the
     #      message names the portable bundle (no emulation in this build).
+    mc_arch=$($MC --version 2>/dev/null | sed -n 's/.*(\([^,]*\),.*/\1/p' | head -1)
+    [ -n "$mc_arch" ] || mc_arch=$(uname -m)
     foreign=aarch64
-    [ "$(uname -m)" = "aarch64" ] && foreign=x86_64
+    [ "$mc_arch" = "aarch64" ] && foreign=x86_64
     bx="$tmp/xbundle"; mkdir -p "$bx/container/rootfs/bin"
     printf 'rootfs=/nowhere\nimage=busybox-latest\nnet=host\n' >"$bx/container/config"
     printf '/bin/sh\000-i\000' >"$bx/container/argv"

@@ -15,16 +15,16 @@
 
 ---
 
-## `v3.0.0` — Slim-First (`integrate/slim-v3`, 2026-12-15)
+## `v2.4.0` — Slim-First (2026-12-16)
 
 ### 1. Build & Kích thước (`build/src`: 32 file `.c` / 27 non-strict, 5 `.h`, 18.534 LOC / 14.849 non-strict)
 
 | Toolchain / Arch | Size | sha256 (16 hex đầu) | Gate / Ghi chú |
 |---|---|---|---|
-| `muslcc aarch64-linux-musl` | **325 560 B** | `4318df461d10465f` | Dưới gate `368 640 B` **43 080 B** |
-| `muslcc x86_64-linux-musl` | **300 968 B** | `fe1d982c9dcea0f2` | Dưới gate `368 640 B` **67 672 B** |
-| `muslcc armv7l-linux-musleabihf` | **316 916 B** | `170d6a05f8d69f0a` | |
-| `muslcc riscv64-linux-musl` | **309 408 B** | `0be016d8c363725c` | |
+| `muslcc aarch64-linux-musl` | **325 560 B** | `f5d4f2f8da535ddd` | Dưới gate `368 640 B` **43 080 B** |
+| `muslcc x86_64-linux-musl` | **300 968 B** | `4e125fe2e35b500c` | Dưới gate `368 640 B` **67 672 B** |
+| `muslcc armv7l-linux-musleabihf` | **316 916 B** | `e80ac9efd9704e45` | |
+| `muslcc riscv64-linux-musl` | **309 408 B** | `395f35da9b0c435b` | |
 | `buildroot local aarch64` | 350 072 B | — | 0 warning (tham chiếu local, không dùng cho gate CI) |
 | `host gcc 11.4 x86_64 glibc` | 1 268 096 B | — | 0 warning |
 
@@ -33,11 +33,11 @@
 | Bộ test | Kết quả | Chi tiết |
 |---|---|---|
 | `smoke-docker.sh` / `smoke-ui.sh` | **23/0** · **30/0/0** | Binary `mc-x86_64-musl`; gồm catalog v2 lọc nhóm & `setup` pty |
-| `install.sh` smoke + `qemu-aarch64-static` | **PASS** | `version --json` trả đúng `3.0.0` |
+| `install.sh` smoke + `qemu-aarch64-static` | **PASS** | `version --json` khớp `MC_VERSION` |
 | `local-test.sh` (Ubuntu 24.04 privileged) | **163 PASS / 0 FAIL / 4 SKIP / 167** | Cả 2 case `--seccomp=strict` PASS; `mount leak=0`; T7 `20 ms` |
 | `test-compat.sh` (Ubuntu 24.04 privileged) | **13 PASS / 0 FAIL / 1 SKIP** | `IMAGE=alpine-3.19`; chỉ skip `IR_ROOTFS` |
 | `bench.sh` (`BR=/tmp/br`, 1000 lượt) | **P50=3ms P95=5ms P99=6ms** | `B1` avg `2381 us`, idle RSS `0 KB`, churn 100 chu kỳ `0 failed` (`Remaining cgroups: 1` trong Docker) |
-| `ship` multi-CPU ELF + `valid_arch()` + bundle compat | **PASS** | `dualapp:1`: từng variant giữ đúng binary CPU; `--arch=badarch` bị từ chối; `main` ↔ `slim-v3` PASS |
+| `ship` multi-CPU ELF + `valid_arch()` + bundle compat | **PASS** | `dualapp:1`: từng variant giữ đúng binary CPU; `--arch=badarch` bị từ chối; `main` (2.3.4) ↔ `2.4.0` PASS |
 
 ### 3. `TEST_HEAVY` trên Laptop `x86_64` (pack `x86_64,aarch64` + verify `x86_64`)
 

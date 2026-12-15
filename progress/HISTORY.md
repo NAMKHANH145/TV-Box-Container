@@ -1,4 +1,4 @@
-# Lịch sử phát triển (`v1.0.0` → `v3.0.0`)
+# Lịch sử phát triển (`v1.0.0` → `v2.4.0`)
 
 Các file kế hoạch/phase riêng lẻ (`PLAN*.md`, `TASK.md`, `REF_MANUAL.md`, `progress/PHASE1..16.md`,
 `progress/PLAN-2..4.md`, `progress/RESEARCH-*.md`, `progress/UX-AUDIT-*.md`, `progress/SOAK_LIVE.md`)
@@ -13,4 +13,4 @@ Các file kế hoạch/phase riêng lẻ (`PLAN*.md`, `TASK.md`, `REF_MANUAL.md`
 | **v2.3.0 – v2.3.4** (2026-12-07..09) | `shell`/`enter` + `Enter it` từ menu; `ship --container` đóng gói rootfs nhiều CPU (`--arch=x86_64,aarch64`, no emulation) thay cho image bundle; `catalog/` JSON offline/online. |
 | **herychu** (2026-12-09..13) | UX CLI (`did you mean`, `help <cmd>`, `check fix:`, volume picker, `Makefile` auto-toolchain), vá 3 lỗi `ship` (gấp đôi bundle, sai ref `alpine-3.19`, mất `acmd`), `shipwheel.c` (tải wheel Python native cho CPU đích không giả lập), giữ `ENV` qua `build`/`exec`/`ship`, `pull` resume, bỏ `alarm(30)` cho `tar`/`curl`, `TEST_HEAVY/`, `mac/minicontainer-mac`. |
 | **toi-gian** (2026-12-12..13) | Cắt gọn từ `herychu` (giữ lõi runtime + `ship` + `shipwheel` + `menu`/`wizard`), vá 6 lỗi `ui_text_page` OOB và `local-test.sh` `setsid`. |
-| **v3.0.0 (`integrate/slim-v3`)** (2026-12-15) | Nền `toi-gian` + khôi phục chọn lọc & nâng cấp `catalog` v2 (5 nhóm + gợi ý RAM + chọn ở `setup`/`wizard`), `--seccomp=strict` (vá `generate_seccomp.py` thiếu `arch_prctl`), `docker run` facade; vá `ship.c` lọc ELF ở cả biến thể native + `valid_arch()`, `UI_PAGE`/`ARRAY_LEN` trong `menu.c`, `elf_census` trong `TEST_HEAVY/heavy.sh`. |
+| **v2.4.0** (2026-12-16) | Nền `toi-gian` + khôi phục chọn lọc & nâng cấp `catalog` v2 (5 nhóm + gợi ý RAM + chọn ở `setup`/`wizard`), `--seccomp=strict` (vá `generate_seccomp.py` thiếu `arch_prctl`), `docker run` facade; vá `ship.c` lọc ELF ở cả biến thể native + `valid_arch()`, `UI_PAGE`/`ARRAY_LEN` trong `menu.c`, `elf_census` trong `TEST_HEAVY/heavy.sh`, dùng `PATH` cho helper binaries (`bridge..state.c`). |

@@ -3,7 +3,7 @@
 All measured numbers refer to the environment recorded in
 [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md). Hardware-only claims are marked.
 
-## 3.0.0 — Slim-First integration (`integrate/slim-v3`, 2026-12-15)
+## 2.4.0 — Slim-First integration (`main`, 2026-12-16)
 
 Built on the `toi-gian` slim core while selectively restoring essential embedded Docker, security,
 and initial image-selection capabilities, plus new bug fixes.
@@ -21,7 +21,7 @@ and initial image-selection capabilities, plus new bug fixes.
   `CODE_OF_CONDUCT.md`) and replaced 32 redundant planning/phase/audit markdown files with
   `progress/HISTORY.md` and compacted `progress/VERIFICATION_LOG.md`.
 
-### Removed vs 2.3.4 (`main`, breaking CLI change -> `3.0.0`)
+### Removed vs 2.3.4 (breaking CLI cleanup -> `2.4.0`)
 
 - Removed commands still print `<cmd> is not part of this build (removed to keep it small)` and exit 1:
   `sdk` (use `build` / `pull`), `init` (write a `Dockerfile`), `oci-run` (use `run`), `service`
