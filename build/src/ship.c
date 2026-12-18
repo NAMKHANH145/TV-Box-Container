@@ -397,7 +397,10 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
                     pl_free(&pl);
                     return 1;
                 }
-                snprintf(archs[na++], 32, "%s", t);
+                int dup = 0;
+                for (int j = 0; j < na; j++)
+                    if (strcmp(archs[j], t) == 0) { dup = 1; break; }
+                if (!dup) snprintf(archs[na++], 32, "%s", t);
             }
         }
     } else {

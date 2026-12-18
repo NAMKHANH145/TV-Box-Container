@@ -2308,7 +2308,7 @@ static void ui_ship_done(const char *out) {
         "  Move that file to the other machine however you like (USB, scp, -",
         "  it is one ordinary file). There: Ship -> Unpack, then start it.",
         "",
-        "  Only a machine with the same CPU architecture can run it.");
+        "  Use Ship -> Look inside a file to confirm which CPUs are packed.");
 }
 
 /* Ask for a bundle the user wants to read or unpack: pick one from $HOME/ship,
@@ -2426,28 +2426,40 @@ static void ui_act_ship(void) {
         }
         /* Which CPUs should run this file? Anything but this one needs its base
          * image downloaded here, once - so ask instead of surprising the user. */
-        static const char *const alabel[] = {
+        int on_x86 = strcmp(MC_ARCH, "x86_64") == 0;
+        const char *alabel[] = {
             "This CPU only",
-            "This CPU + x86_64",
-            "This CPU + x86_64 + aarch64  (both mainstream)",
+            on_x86 ? "aarch64 only  (TV Box / ARM64)" : "x86_64 only  (PC / laptop)",
+            "x86_64 + aarch64  (both laptop & TV Box)",
+            "Custom CPU list  (x86_64, aarch64, armv7l, riscv64)",
         };
-        static const char *const ahelp[] = {
-            "smallest file; another CPU needs a repack",
-            "adds the x86_64 base image (a PC class machine)",
-            "adds both; the file then runs on either machine offline",
+        const char *ahelp[] = {
+            "smallest file; runs on this CPU architecture",
+            "fetches the target base image once; packs only for that CPU",
+            "packs both so one file runs on either machine offline",
+            "type comma-separated archs (e.g. aarch64,armv7l)",
         };
         static int asel2;
-        int ap = ui_menu("Which machines should run it?", alabel, ahelp, 3, &asel2, UI_KEYS, status);
+        int ap = ui_menu("Which machines should run it?", alabel, ahelp, 4, &asel2, UI_KEYS, status);
         if (ap < 0) continue;
         static char archbuf[128];
-        snprintf(archbuf, sizeof archbuf, "%s", MC_ARCH);
-        if (ap >= 1) strncat(archbuf, ",x86_64", sizeof archbuf - strlen(archbuf) - 1);
-        if (ap >= 2) strncat(archbuf, ",aarch64", sizeof archbuf - strlen(archbuf) - 1);
+        if (ap == 0) snprintf(archbuf, sizeof archbuf, "%s", MC_ARCH);
+        else if (ap == 1) snprintf(archbuf, sizeof archbuf, "%s", on_x86 ? "aarch64" : "x86_64");
+        else if (ap == 2) snprintf(archbuf, sizeof archbuf, "%s", "x86_64,aarch64");
+        else {
+            snprintf(archbuf, sizeof archbuf, "%s", "x86_64,aarch64");
+            if (ui_ask("CPU architectures (comma-separated)", archbuf, archbuf, sizeof archbuf) < 0)
+                continue;
+        }
         char body[4096] = "";
         char *a[] = { (char *)ui_self(), (char *)"ship", (char *)"--container", names[p],
                       (char *)"--arch", archbuf, (char *)"-o", path, NULL };
         if (ui_run_quiet(a, body, sizeof body) != 0) {
             ui_show_text("The container could not be packed", body);
+            continue;
+        }
+        if (strstr(body, "skipping ")) {
+            ui_show_text("Packed with warnings (some CPUs skipped)", body);
             continue;
         }
         ui_ship_done(path);
