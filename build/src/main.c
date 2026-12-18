@@ -89,6 +89,32 @@ static int unknown_command(const char *prog, const char *s) {
     return 1;
 }
 
+/* Commands that create namespaces, write cgroups or mount: without root the
+ * kernel answers with a bare "Permission denied" from deep inside (for example
+ * /sys/fs/cgroup/cgroup.subtree_control), which says nothing about the fix.
+ * Catch it up front and print the exact command again with sudo. `docker run`
+ * is not listed: it ends in `run`, and its --dry-run must work without root. */
+static int needs_root(int argc, char **argv) {
+    static const char *const cmds[] = {
+        "run", "start", "restart", "stop", "rm", "shell", "enter", "exec", "cp", "build",
+    };
+    if (argc < 3 || geteuid() == 0) return 0;
+    for (int i = 2; i < argc; i++)
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) return 0;
+    for (size_t i = 0; i < sizeof cmds / sizeof cmds[0]; i++)
+        if (!strcmp(argv[1], cmds[i])) return 1;
+    return 0;
+}
+
+static int root_required(int argc, char **argv) {
+    fprintf(stderr, "minicontainer: `%s` needs root (namespaces, cgroups and mounts are root-only)\n"
+                    "  run it again with sudo:\n    sudo", argv[1]);
+    for (int i = 0; i < argc; i++)
+        fprintf(stderr, strchr(argv[i], ' ') ? " '%s'" : " %s", argv[i]);
+    fprintf(stderr, "\n  or open the menu as root:  sudo %s\n", argv[0]);
+    return 1;
+}
+
 static int command_needs_args(const char *prog, int idx) {
     fprintf(stderr, "minicontainer: `%s` needs more arguments\n"
                     "Usage: %s %s\n", commands[idx].name, prog, commands[idx].syn);
@@ -98,6 +124,11 @@ static int command_needs_args(const char *prog, int idx) {
 int main(int argc, char **argv) {
     /* Become a subreaper to reap descendant zombies and ensure cgroup cleanup */
     prctl(PR_SET_CHILD_SUBREAPER, 1);
+    /* The container runs as uid 65534 on the host (one-uid userns), so the
+     * directories we create (image store, state, rootfs parents) must keep the
+     * "other" x bit. A strict umask inherited through sudo (027, 077) would
+     * silently turn every new container into "Permission denied". */
+    umask(022);
 
     if (argc >= 2 && strcmp(argv[1], "--version") == 0) {
         int json = argc >= 3 && strcmp(argv[2], "--json") == 0;
@@ -127,6 +158,8 @@ int main(int argc, char **argv) {
         else print_usage(argv[0]);
         return 0;
     }
+    if (needs_root(argc, argv))
+        return root_required(argc, argv);
     if (argc >= 2 && strcmp(argv[1], "menu") == 0)
         return do_menu(argc, argv);
     if (argc >= 2 && strcmp(argv[1], "setup") == 0)

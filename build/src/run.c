@@ -229,6 +229,42 @@ static int wait_child(pid_t child, int *status, long disk_limit, long long disk_
     return disk_killed;
 }
 
+/* The container's root is uid 65534 on the host (userns maps one uid), so every
+ * directory from / down to the rootfs needs the "other" x bit, or chroot/exec in
+ * the child fail with a bare EACCES ("Permission denied"). Home directories are
+ * often 0750 (Ubuntu >= 21.04) and a strict umask under sudo makes 0700 store
+ * directories. Inside our own image store we add the bit back; anywhere else we
+ * say which directory blocks it and how to fix it. */
+static int rootfs_reachable(const char *rootfs) {
+    char real[PATH_MAX];
+    if (!realpath(rootfs, real)) return 0;          /* later checks report it */
+    const char *store = img_base();
+    size_t sl = strlen(store);
+    char p[PATH_MAX];
+    size_t n = strlen(real);
+    for (size_t i = 1; i <= n; i++) {
+        if (real[i] != '/' && real[i] != '\0') continue;
+        memcpy(p, real, i);
+        p[i] = '\0';
+        struct stat st;
+        if (stat(p, &st) < 0 || !S_ISDIR(st.st_mode)) continue;
+        if (st.st_mode & S_IXOTH) continue;
+        if (st.st_uid == 65534 && (st.st_mode & S_IXUSR)) continue;
+        int in_store = strncmp(p, store, sl) == 0 && (p[sl] == '/' || p[sl] == '\0');
+        if (in_store && chmod(p, (st.st_mode & 07777) | S_IXOTH) == 0) continue;
+        fprintf(stderr,
+                "minicontainer: the container cannot reach its rootfs: '%s' has no x bit for others\n"
+                "  (inside the container root is uid 65534 on this machine, so every directory\n"
+                "   on the way to %s must be o+x)\n"
+                "  fix one of:\n"
+                "    sudo chmod o+x %s\n"
+                "    or keep rootfs dirs outside home, e.g. under /opt or %s\n",
+                p, real, p, store);
+        return -1;
+    }
+    return 0;
+}
+
 int do_run(struct cfg *c) {
     /* P1: run straight from the image store; --rootfs still wins if both. */
     static char imgroot[PATH_MAX];
@@ -266,6 +302,9 @@ int do_run(struct cfg *c) {
         return EXIT_SETUP_ERROR;
     }
 
+    if (rootfs_reachable(c->rootfs) < 0)
+        return EXIT_SETUP_ERROR;
+
     /* Mount targets and /etc/hosts must exist before the child (mapped root,
      * cannot write root-owned rootfs dirs) starts. */
     if (namespace_prepare_filesystem(c) < 0)
@@ -279,8 +318,10 @@ int do_run(struct cfg *c) {
         if (rootfs_elf_arch(c->rootfs, "/bin/sh", rarch, sizeof rarch) == 0 &&
             strcmp(rarch, MC_ARCH) != 0) {
             fprintf(stderr, "minicontainer: this rootfs is %s, this machine is %s\n", rarch, MC_ARCH);
-            fprintf(stderr, "  -> ship it as a portable bundle (ship --portable) or build it here:\n");
-            fprintf(stderr, "     minicontainer build --platform=linux-%s ...\n", MC_ARCH);
+            fprintf(stderr, "  -> on the source machine pack it for this CPU too:\n"
+                            "       minicontainer ship --container <id> --arch=%s -o app.tar.gz\n"
+                            "     or pull/build an image for this CPU here:\n"
+                            "       minicontainer build --platform=linux-%s ...\n", MC_ARCH, MC_ARCH);
             return EXIT_SETUP_ERROR;
         }
     }

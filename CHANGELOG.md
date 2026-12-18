@@ -3,6 +3,27 @@
 All measured numbers refer to the environment recorded in
 [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md). Hardware-only claims are marked.
 
+## Unreleased — ổn định cho demo (branch `fix/on-dinh-demo`)
+
+### Fixed
+- **"Permission denied" khi tạo container không còn là lỗi câm.**
+  - Chạy `run`/`start`/`restart`/`stop`/`rm`/`shell`/`enter`/`exec`/`cp`/`build` mà không có root
+    trước đây hỏng sâu bên trong (`/sys/fs/cgroup/cgroup.subtree_control: Permission denied`). Giờ
+    lệnh dừng ngay, báo `needs root` và in lại đúng lệnh với `sudo`. `--help` và `docker run --dry-run`
+    vẫn chạy được không cần root. Menu hiện `NO ROOT - use sudo` ở dòng trạng thái.
+  - Root trong container là uid 65534 trên máy chủ, nên mọi thư mục trên đường tới rootfs phải có bit
+    `o+x`. Rootfs nằm sau thư mục `0750` (ví dụ home trên Ubuntu ≥ 21.04) trước đây báo
+    `mount /dev: Permission denied`. Giờ `run` chỉ ra thư mục chặn và cách sửa. Thư mục trong kho image
+    thiếu bit này thì được tự thêm `o+x`.
+  - `umask(022)` khi khởi động, để umask chặt (027/077) đi qua `sudo` không tạo ra thư mục kho, state
+    hay rootfs mà container không đọc được.
+- Gợi ý khi rootfs sai CPU không còn nhắc `ship --portable` (đã bỏ); giờ chỉ `ship --container <id> --arch=...`.
+
+### Changed
+- **Bỏ Quick Run khỏi menu.** Menu chính còn `1 Containers`, `2 Create`, `3 Images`, `4 Settings`,
+  `5 Doctor`, `6 Ship`, `7 Update`, `8 Help`, `0 Quit`. Phím `0` vẫn là Quit. Settings giờ chỉ là mặc định
+  cho Create.
+
 ## 2.4.0 — Slim-First integration (`main`, 2026-12-16)
 
 Built on the `toi-gian` slim core while selectively restoring essential embedded Docker, security,
