@@ -466,31 +466,36 @@
   \end{columns}
 \end{frame}
 
-%% Slide 9: Tang giao dien - Menu, Wizard va danh muc (3 anh phong to ro net, de quan sat)
+%% Slide 9: Tang giao dien - Menu, Wizard va danh muc (3 anh phong to toi da, 0 lang phi khoang trong)
 \begin{frame}[t]{Tầng giao diện: Menu, Wizard và danh mục}
   \begin{columns}[T]
-    \begin{column}{0.35\textwidth}
+    \begin{column}{0.31\textwidth}
       \footnotesize
       \textbf{Luồng thao tác không nhớ lệnh:}
       \begin{itemize}\setlength{\itemsep}{6pt}
-        \item \textbf{1. Khởi đầu với setup và Menu chính:} Lệnh setup kiểm tra máy, ghi mặc định và mở Menu điều hướng bằng phím mũi tên không dùng ncurses như hình trên trái.
-        \item \textbf{2. Tạo container và Wizard 7 bước:} Chọn nhanh ảnh, RAM, CPU, mạng, cổng, thư mục ngay trên biểu mẫu như hình trên phải hoặc hỏi đáp từng bước.
+        \item \textbf{1. Setup và Menu chính:} Lệnh setup kiểm tra máy, ghi mặc định và mở Menu điều hướng bằng phím mũi tên không dùng ncurses như hình trên trái.
+        \item \textbf{2. Tạo container và Wizard:} Chọn nhanh ảnh, RAM, CPU, mạng, cổng, thư mục ngay trên biểu mẫu như hình trên phải hoặc hỏi đáp 7 bước.
         \item \textbf{3. Danh mục 16 ứng dụng:} Lọc theo 5 nhóm kèm gợi ý RAM phù hợp TV Box như hình dưới, luôn in lại lệnh dòng sau mỗi thao tác.
       \end{itemize}
     \end{column}
-    \begin{column}{0.62\textwidth}
+    \begin{column}{0.67\textwidth}
       \centering
-      \setlength{\fboxsep}{1.5pt}
-      \setlength{\tabcolsep}{3pt}
-      \renewcommand{\arraystretch}{1.0}
-      \setlength{\extrarowheight}{0pt}
-      \begin{tabular}{@{}cc@{}}
-        \fbox{\includegraphics[width=0.47\linewidth, height=2.44cm, keepaspectratio]{ui_menu_main.png}} &
-        \fbox{\includegraphics[width=0.47\linewidth, height=2.44cm, keepaspectratio]{ui_menu_create.png}} \\[1pt]
-        {\tiny 1. Màn hình Menu chính} & {\tiny 2. Biểu mẫu tạo container} \\[2.5pt]
-        \multicolumn{2}{c}{\fbox{\includegraphics[width=0.70\linewidth, height=2.44cm, keepaspectratio]{ui_menu_catalog.png}}} \\[1pt]
-        \multicolumn{2}{c}{{\tiny 3. Danh mục 16 ứng dụng chia 5 nhóm kèm gợi ý RAM}}
-      \end{tabular}
+      \vspace*{-0.12cm}
+      \begin{tikzpicture}[
+        shot/.style={inner sep=1pt, draw=hustblack, thick, fill=white},
+        lbl/.style={font=\scriptsize, text=hustblack, align=center, inner sep=1pt}
+      ]
+        \node[shot] (i1) at (-2.38, 0) {\includegraphics[height=2.85cm, keepaspectratio]{ui_menu_main.png}};
+        \node[shot] (i2) at ( 2.38, 0) {\includegraphics[height=2.85cm, keepaspectratio]{ui_menu_create.png}};
+        \node[lbl, below=1.5pt of i1] (c1) {1. Màn hình Menu chính};
+        \node[lbl, below=1.5pt of i2] (c2) {2. Biểu mẫu tạo container};
+
+        \node[shot, anchor=north east] (i3) at ([yshift=-0.03cm] i2.south east |- c2.south)
+          {\includegraphics[height=2.92cm, keepaspectratio]{ui_menu_catalog.png}};
+        \node[lbl, align=right, left=8pt of i3] (c3)
+          {3. Danh mục 16 ứng dụng\\chia 5 nhóm kèm gợi ý RAM};
+        \draw[-{Stealth[length=2mm]}, thick, hustcrimson] (c3.east) -- (i3.west);
+      \end{tikzpicture}
     \end{column}
   \end{columns}
 \end{frame}
