@@ -1239,6 +1239,22 @@ static void ui_act_containers(struct ui_cfg *c) {
     }
 }
 
+static int ui_pkg_name_ok(const char *s) {
+    if (!s || !*s) return 0;
+    int any = 0;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p == ' ' || *p == '\t') continue;
+        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+            (*p >= '0' && *p <= '9') || *p == '.' || *p == '_' ||
+            *p == '+' || *p == '-' || *p == '=' || *p == ':' || *p == '/') {
+            any = 1;
+            continue;
+        }
+        return 0;
+    }
+    return any;
+}
+
 /* Build "<label> <value>" read-only rows from the container's saved config. */
 static void ui_container_details(const char *id, struct ui_cfg *c) {
     char dir[PATH_MAX];
@@ -1317,22 +1333,23 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
 
     /* Actions that make sense for the current state. Entering the shell is the
      * main verb, so it is always the first row (Start & enter when stopped). */
-    enum { OP_SH, OP_LOGS, OP_STATS, OP_INSPECT, OP_START, OP_STOP, OP_RESTART, OP_CP, OP_RM };
+    enum { OP_SH, OP_LOGS, OP_STATS, OP_INSPECT, OP_START, OP_STOP, OP_RESTART, OP_CP, OP_PKG, OP_RM };
     static const char *const all_label[] = {
         "Enter it (interactive shell)", "Logs (tail 50)", "Stats", "Inspect (raw)",
-        "Start", "Stop", "Restart", "Copy a file out", "Remove",
+        "Start", "Stop", "Restart", "Copy a file out", "Install packages (apk / apt)", "Remove",
     };
     static const char *const all_help[] = {
         "type exit or Ctrl-D to come back - it keeps running",
         "logs --tail=50 <id>", "memory/CPU/PID now", "the full saved config, as the CLI prints it",
         "start from the saved config", "SIGTERM, then SIGKILL after the timeout",
-        "stop then start", "cp <id>:<path> <local path>", "rm -f <id>",
+        "stop then start", "cp <id>:<path> <local path>",
+        "install apk/apt packages from the host (no Dockerfile needed)", "rm -f <id>",
     };
     int running = !strcmp(v_state, "RUNNING");
-    int ops[9], nops = 0;
-    const char *labels[9], *helps[9];
-    int map[] = { OP_SH, OP_LOGS, OP_STATS, OP_INSPECT, OP_START, OP_STOP, OP_RESTART, OP_CP, OP_RM };
-    for (int i = 0; i < 9; i++) {
+    int ops[10], nops = 0;
+    const char *labels[10], *helps[10];
+    int map[] = { OP_SH, OP_LOGS, OP_STATS, OP_INSPECT, OP_START, OP_STOP, OP_RESTART, OP_CP, OP_PKG, OP_RM };
+    for (int i = 0; i < 10; i++) {
         int op = map[i];
         if (op == OP_STATS && !running) continue;
         if ((op == OP_STOP || op == OP_RESTART || op == OP_CP) && !running) continue;
@@ -1375,6 +1392,67 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
         if (strcmp(ans, "y") != 0 && strcmp(ans, "Y") != 0) return;
         a[m++] = (char *)"rm"; a[m++] = (char *)"-f"; a[m++] = (char *)id;
         break;
+    }
+    case OP_PKG: {
+        char pkgs[UI_LINE] = "";
+        if (ui_ask("packages to install (e.g. nano curl)", "", pkgs, sizeof pkgs) < 0) return;
+        if (!pkgs[0]) return;
+        if (geteuid() != 0) {
+            ui_restore();
+            printf("\n  needs root - open the menu with:  sudo %s\n", ui_self());
+            fflush(stdout);
+            ui_pause();
+            (void)ui_begin();
+            return;
+        }
+        if (!ui_pkg_name_ok(pkgs)) {
+            ui_restore();
+            printf("\n  invalid package name (allowed: letters, digits, . _ + - = : / space)\n");
+            fflush(stdout);
+            ui_pause();
+            (void)ui_begin();
+            return;
+        }
+        char rp[PATH_MAX] = "";
+        if (fmt_path(tmpf, sizeof tmpf, "%s/rootfs", dir) != 0 || read_small(tmpf, rp, sizeof rp) < 0 || !rp[0]) {
+            if (v_root[0]) snprintf(rp, sizeof rp, "%s", v_root);
+            else if (v_image[0] && strncmp(v_image, "rootfs ", 7) != 0)
+                fmt_path(rp, sizeof rp, "%s/images/%s/rootfs", img_base(), v_image);
+        }
+        if (!rp[0] || strchr(rp, '\'')) {
+            ui_restore();
+            printf("\n  cannot resolve container rootfs for '%s'\n", id);
+            fflush(stdout);
+            ui_pause();
+            (void)ui_begin();
+            return;
+        }
+        char apk_p[PATH_MAX], apt_p[PATH_MAX];
+        int has_apk = fmt_path(apk_p, sizeof apk_p, "%s/sbin/apk", rp) == 0 && access(apk_p, X_OK) == 0;
+        int has_apt = fmt_path(apt_p, sizeof apt_p, "%s/usr/bin/apt-get", rp) == 0 && access(apt_p, X_OK) == 0;
+        if (!has_apk && !has_apt) {
+            ui_restore();
+            printf("\n  no apk or apt-get found inside %s\n", rp);
+            fflush(stdout);
+            ui_pause();
+            (void)ui_begin();
+            return;
+        }
+        char cmd[PATH_MAX + UI_LINE + 512];
+        if (has_apk)
+            snprintf(cmd, sizeof cmd,
+                     "if [ ! -s '%s/etc/resolv.conf' ] && [ -r /etc/resolv.conf ]; then "
+                     "mkdir -p '%s/etc'; cp /etc/resolv.conf '%s/etc/resolv.conf'; fi; "
+                     "chroot '%s' /sbin/apk add --no-cache %s",
+                     rp, rp, rp, rp, pkgs);
+        else
+            snprintf(cmd, sizeof cmd,
+                     "if [ ! -s '%s/etc/resolv.conf' ] && [ -r /etc/resolv.conf ]; then "
+                     "mkdir -p '%s/etc'; cp /etc/resolv.conf '%s/etc/resolv.conf'; fi; "
+                     "chroot '%s' /bin/sh -c 'apt-get update && apt-get install -y %s'",
+                     rp, rp, rp, rp, pkgs);
+        ui_shell(cmd);
+        return;
     }
     case OP_CP: {
         if (ui_ask("path inside the container", inside, inside, sizeof inside) < 0) return;
@@ -2068,8 +2146,9 @@ static void ui_act_doctor(struct ui_cfg *c) {
     char cmd[4096];
     switch (r) {
     case 0:
-        ui_run_simple("check", NULL, NULL, NULL, NULL);
-        snprintf(cmd, sizeof cmd, "%s run --rm --image=%s /bin/true; "
+        snprintf(cmd, sizeof cmd,
+                 "%s check; echo; "
+                 "%s run --rm --image=%s /bin/true; "
                  "echo; echo 'limits:'; %s run -d --name doctor-lim --image=%s --ram=32M --cpu=20 --pids=32 /bin/sleep 30 >/dev/null 2>&1; "
                  "cg=$(cat " STATE_BASE "/doctor-lim/cgdir 2>/dev/null); "
                  "echo \"  memory.max=$(cat $cg/memory.max 2>/dev/null)\"; "
@@ -2079,7 +2158,7 @@ static void ui_act_doctor(struct ui_cfg *c) {
                  "echo; echo 'leftovers:'; "
                  "echo \"  cgroups=$(ls -d /sys/fs/cgroup/minicontainer-* 2>/dev/null | wc -l) "
                  "mounts=$(mount | grep -c 'minicontainer') state=$(ls " STATE_BASE " 2>/dev/null | wc -l)\"",
-                 ui_self(), c->image, ui_self(), c->image, ui_self());
+                 ui_self(), ui_self(), c->image, ui_self(), c->image, ui_self());
         ui_shell(cmd);
         break;
     case 1: ui_run_simple("check", NULL, NULL, NULL, NULL); break;

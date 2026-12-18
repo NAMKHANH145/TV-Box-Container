@@ -205,7 +205,7 @@ static void adopt_container_env(pid_t pid) {
     }
 }
 
-int do_exec(const char *id, char **cmd) {
+static int exec_in_container(const char *id, char **cmd, const char *workdir) {
     if (!valid_name(id)) { fprintf(stderr, "invalid container id\n"); return 1; }
     char dir[BUF_SIZE_LARGE], f[PATH_MAX + BUF_SIZE_SMALL], buf[BUF_SIZE_SMALL];
     char cg[PATH_MAX] = "";
@@ -293,6 +293,9 @@ int do_exec(const char *id, char **cmd) {
         close(rootfd);
         if (chroot(".") < 0) _exit(EXIT_SETUP_ERROR);
         if (chdir("/") < 0) _exit(EXIT_SETUP_ERROR);
+        if (workdir && workdir[0] && access(workdir, W_OK | X_OK) == 0) {
+            if (chdir(workdir) < 0) { /* stay at / */ }
+        }
         if (cgfd >= 0) close(cgfd);
 
         /* Mount /proc and install seccomp (same as child_fn) */
@@ -318,6 +321,10 @@ int do_exec(const char *id, char **cmd) {
     while (waitpid(p, &status, 0) < 0 && errno == EINTR)
         ;
     return WIFEXITED(status) ? WEXITSTATUS(status) : EXIT_SIGNAL_BASE + WTERMSIG(status);
+}
+
+int do_exec(const char *id, char **cmd) {
+    return exec_in_container(id, cmd, NULL);
 }
 
 /* Give the interactive shell a `minicontainer` built-in that leaves the
@@ -396,8 +403,24 @@ int do_shell(const char *id, char **cmd) {
      * say no on a box where the shell is perfectly runnable. Try anyway; the hint is
      * printed below only if the exec really fails. */
 
+    int has_app = 0;
+    if (want_shell) {
+        char ap[PATH_MAX];
+        struct stat st;
+        snprintf(ap, sizeof ap, "%s/app", rootp);
+        if (stat(ap, &st) == 0 && S_ISDIR(st.st_mode) &&
+            ((st.st_uid == 65534 && (st.st_mode & S_IWUSR)) || (st.st_mode & S_IWOTH)))
+            has_app = 1;
+    }
+
     pid_t init_pid = pid;                 /* host pid of the container's init */
     printf("entering %s  (prompt: (%s) %s:...)\n", id, id, host[0] ? host : "container");
+    if (want_shell) {
+        if (has_app)
+            printf("  workspace: /app (writable; system dirs /, /home, /etc are read-only for uid 65534)\n");
+        else
+            printf("  writable: /tmp (system dirs /, /home, /etc are read-only for uid 65534)\n");
+    }
     printf("  type `exit`, Ctrl-D, or `minicontainer` to come back - the container keeps running\n");
     fflush(stdout);
 
@@ -409,7 +432,7 @@ int do_shell(const char *id, char **cmd) {
     sigaction(SIGINT, &ign, &old_int);
     sigaction(SIGQUIT, &ign, &old_quit);
 
-    int rc = do_exec(id, argv);
+    int rc = exec_in_container(id, argv, has_app ? "/app" : NULL);
     if (envfd >= 0) close(envfd);
 
     sigaction(SIGINT, &old_int, NULL);

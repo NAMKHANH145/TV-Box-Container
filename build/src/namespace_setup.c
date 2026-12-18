@@ -418,6 +418,19 @@ int namespace_prepare_filesystem(struct cfg *c) {
             close(fd);
         }
     }
+    /* Provide a writable /app workspace owned by mapped container root (65534)
+     * when the image does not already have one, so users entering a shell have
+     * a project folder instead of hitting EACCES in root-owned / or /home. */
+    if (!c->read_only) {
+        char ap[PATH_MAX + BUF_SIZE_SMALL];
+        struct stat st;
+        if (path_join(ap, sizeof ap, c->rootfs, "app") == 0 &&
+            lstat(ap, &st) < 0 && errno == ENOENT) {
+            if (mkdir(ap, 0755) == 0) {
+                if (chown(ap, 65534, 65534) < 0) { /* best-effort */ }
+            }
+        }
+    }
     return 0;
 }
 
