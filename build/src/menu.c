@@ -1255,6 +1255,52 @@ static int ui_pkg_name_ok(const char *s) {
     return any;
 }
 
+static void ui_pkg_record(const char *dir, const char *image, const char *mgr, const char *pkgs) {
+    char ppath[PATH_MAX], dpath[PATH_MAX];
+    char list[64][64];
+    int n = 0;
+    if (fmt_path(ppath, sizeof ppath, "%s/packages", dir) != 0) return;
+    FILE *in = fopen(ppath, "r");
+    if (in) {
+        char line[128];
+        int first = 1;
+        while (fgets(line, sizeof line, in) && n < 64) {
+            size_t l = strlen(line);
+            while (l && (line[l - 1] == '\n' || line[l - 1] == '\r' || line[l - 1] == ' ')) line[--l] = 0;
+            if (first) { first = 0; continue; }
+            if (!l) continue;
+            snprintf(list[n++], sizeof list[0], "%s", line);
+        }
+        fclose(in);
+    }
+    char copy[UI_LINE];
+    snprintf(copy, sizeof copy, "%s", pkgs);
+    for (char *t = strtok(copy, " \t"); t && n < 64; t = strtok(NULL, " \t")) {
+        int dup = 0;
+        for (int i = 0; i < n; i++)
+            if (strcmp(list[i], t) == 0) { dup = 1; break; }
+        if (!dup) snprintf(list[n++], sizeof list[0], "%s", t);
+    }
+    FILE *out = fopen(ppath, "w");
+    if (out) {
+        fprintf(out, "%s\n", mgr);
+        for (int i = 0; i < n; i++) fprintf(out, "%s\n", list[i]);
+        fclose(out);
+    }
+    if (fmt_path(dpath, sizeof dpath, "%s/Dockerfile", dir) == 0) {
+        FILE *df = fopen(dpath, "w");
+        if (df) {
+            const char *base = (image && image[0] && strncmp(image, "rootfs ", 7) != 0) ? image : "alpine:3.19";
+            fprintf(df, "FROM %s\n", base);
+            if (strcmp(mgr, "apk") == 0) fprintf(df, "RUN apk add --no-cache");
+            else fprintf(df, "RUN apt-get update && apt-get install -y");
+            for (int i = 0; i < n; i++) fprintf(df, " %s", list[i]);
+            fprintf(df, "\n");
+            fclose(df);
+        }
+    }
+}
+
 /* Build "<label> <value>" read-only rows from the container's saved config. */
 static void ui_container_details(const char *id, struct ui_cfg *c) {
     char dir[PATH_MAX];
@@ -1451,7 +1497,8 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
                      "mkdir -p '%s/etc'; cp /etc/resolv.conf '%s/etc/resolv.conf'; fi; "
                      "chroot '%s' /bin/sh -c 'apt-get update && apt-get install -y %s'",
                      rp, rp, rp, rp, pkgs);
-        ui_shell(cmd);
+        if (ui_shell(cmd) == 0)
+            ui_pkg_record(dir, v_image, has_apk ? "apk" : "apt", pkgs);
         return;
     }
     case OP_CP: {
@@ -2281,36 +2328,6 @@ static const char *ui_home_dir(void) {
     return h && *h ? h : "/tmp";
 }
 
-static void ui_ship_done(const char *out) {
-    char size[64] = "", sum[128] = "", buf[512];
-    struct stat st;
-    if (stat(out, &st) == 0)
-        snprintf(size, sizeof size, "%lld.%lld MB", (long long)st.st_size / 1048576LL,
-                 ((long long)st.st_size % 1048576LL) * 10 / 1048576LL);
-    char *const sh[] = { "sha256sum", (char *)out, NULL };
-    char hex[80] = "";
-    if (run_capture(sh, buf, sizeof buf) == 0) {
-        memcpy(hex, buf, strlen(buf) < 64 ? strlen(buf) : 64);
-        hex[64] = 0;
-        while (strlen(hex) && hex[strlen(hex) - 1] == '\n') hex[strlen(hex) - 1] = 0;
-        snprintf(sum, sizeof sum, "%s", hex);
-    }
-    char l_file[PATH_MAX + 8], l_size[80], l_sum[100];
-    snprintf(l_file, sizeof l_file, "  saved as   %s", out);
-    snprintf(l_size, sizeof l_size, "  size       %s", size[0] ? size : "unknown");
-    snprintf(l_sum, sizeof l_sum, "  sha256     %s", sum[0] ? sum : "(cannot read it back)");
-    UI_PAGE("Saved - the whole container is in that one file",
-        "",
-        l_file,
-        l_size,
-        l_sum,
-        "",
-        "  Move that file to the other machine however you like (USB, scp, -",
-        "  it is one ordinary file). There: Ship -> Unpack, then start it.",
-        "",
-        "  Use Ship -> Look inside a file to confirm which CPUs are packed.");
-}
-
 /* Ask for a bundle the user wants to read or unpack: pick one from $HOME/ship,
  * or type a path when the file lives somewhere else. */
 static int ui_ask_bundle(const char *title, char *path, size_t n) {
@@ -2426,35 +2443,77 @@ static void ui_act_ship(void) {
         }
         /* Which CPUs should run this file? Anything but this one needs its base
          * image downloaded here, once - so ask instead of surprising the user. */
-        int on_x86 = strcmp(MC_ARCH, "x86_64") == 0;
-        const char *alabel[] = {
-            "This CPU only",
-            on_x86 ? "aarch64 only  (TV Box / ARM64)" : "x86_64 only  (PC / laptop)",
-            "x86_64 + aarch64  (both laptop & TV Box)",
-            "Custom CPU list  (x86_64, aarch64, armv7l, riscv64)",
+        static const char *const alabel[] = {
+            "x86_64              (PC / laptop)",
+            "aarch64             (TV Box / ARM64)",
+            "armv7l              (ARM 32-bit)",
+            "riscv64             (RISC-V 64-bit)",
+            "x86_64 + aarch64    (both laptop & TV Box)",
+            "Custom CPU list     (comma-separated)",
         };
-        const char *ahelp[] = {
-            "smallest file; runs on this CPU architecture",
-            "fetches the target base image once; packs only for that CPU",
-            "packs both so one file runs on either machine offline",
+        static const char *const ahelp[] = {
+            "packs for 64-bit Intel/AMD PCs and laptops",
+            "packs for 64-bit ARM devices (Amlogic S905W TV Box, RPi)",
+            "packs for 32-bit ARM devices",
+            "packs for 64-bit RISC-V devices",
+            "packs both so one file runs on laptop and TV Box offline",
             "type comma-separated archs (e.g. aarch64,armv7l)",
         };
         static int asel2;
-        int ap = ui_menu("Which machines should run it?", alabel, ahelp, 4, &asel2, UI_KEYS, status);
+        int ap = ui_menu("Which machines should run it?", alabel, ahelp, 6, &asel2, UI_KEYS, status);
         if (ap < 0) continue;
         static char archbuf[128];
-        if (ap == 0) snprintf(archbuf, sizeof archbuf, "%s", MC_ARCH);
-        else if (ap == 1) snprintf(archbuf, sizeof archbuf, "%s", on_x86 ? "aarch64" : "x86_64");
-        else if (ap == 2) snprintf(archbuf, sizeof archbuf, "%s", "x86_64,aarch64");
+        if (ap == 0) snprintf(archbuf, sizeof archbuf, "x86_64");
+        else if (ap == 1) snprintf(archbuf, sizeof archbuf, "aarch64");
+        else if (ap == 2) snprintf(archbuf, sizeof archbuf, "armv7l");
+        else if (ap == 3) snprintf(archbuf, sizeof archbuf, "riscv64");
+        else if (ap == 4) snprintf(archbuf, sizeof archbuf, "x86_64,aarch64");
         else {
-            snprintf(archbuf, sizeof archbuf, "%s", "x86_64,aarch64");
+            snprintf(archbuf, sizeof archbuf, "x86_64,aarch64");
             if (ui_ask("CPU architectures (comma-separated)", archbuf, archbuf, sizeof archbuf) < 0)
                 continue;
         }
-        char body[4096] = "";
-        char *a[] = { (char *)ui_self(), (char *)"ship", (char *)"--container", names[p],
-                      (char *)"--arch", archbuf, (char *)"-o", path, NULL };
-        if (ui_run_quiet(a, body, sizeof body) != 0) {
+        ui_restore();
+        printf("\n  Packing %s for %s ...\n\n", names[p], archbuf);
+        fflush(stdout);
+        char body[4096];
+        size_t bl = 0;
+        body[0] = 0;
+        int pfd[2], rc = 1;
+        if (pipe(pfd) == 0) {
+            pid_t cp = fork();
+            if (cp == 0) {
+                close(pfd[0]);
+                dup2(pfd[1], STDOUT_FILENO);
+                dup2(pfd[1], STDERR_FILENO);
+                close(pfd[1]);
+                execl(ui_self(), ui_self(), "ship", "--container", names[p],
+                      "--arch", archbuf, "-o", path, (char *)NULL);
+                _exit(127);
+            }
+            close(pfd[1]);
+            if (cp > 0) {
+                char chunk[256];
+                ssize_t nr;
+                while ((nr = read(pfd[0], chunk, sizeof chunk)) > 0) {
+                    ssize_t wr = write(STDOUT_FILENO, chunk, (size_t)nr);
+                    (void)wr;
+                    size_t avail = sizeof body - 1 - bl;
+                    if (avail > 0) {
+                        size_t take = (size_t)nr < avail ? (size_t)nr : avail;
+                        memcpy(body + bl, chunk, take);
+                        bl += take;
+                        body[bl] = 0;
+                    }
+                }
+                int st = 0;
+                while (waitpid(cp, &st, 0) < 0 && errno == EINTR) {}
+                rc = WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+            }
+            close(pfd[0]);
+        }
+        (void)ui_begin();
+        if (rc != 0) {
             ui_show_text("The container could not be packed", body);
             continue;
         }
@@ -2462,7 +2521,14 @@ static void ui_act_ship(void) {
             ui_show_text("Packed with warnings (some CPUs skipped)", body);
             continue;
         }
-        ui_ship_done(path);
+        char done[PATH_MAX + 512];
+        snprintf(done, sizeof done,
+                 "\n  saved as   %s\n\n"
+                 "  Move that file to the other machine (USB, scp, ...).\n"
+                 "  There: Ship -> Unpack, then start it.\n\n"
+                 "  Use Ship -> Look inside a file to see which CPUs are packed.\n",
+                 path);
+        ui_show_text("Saved - the whole container is in that one file", done);
     }
 }
 

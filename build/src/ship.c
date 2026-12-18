@@ -269,6 +269,81 @@ static int dir_has_elf_for(const char *path, const char *arch) {
     return found;
 }
 
+static int ship_pkg_name_ok(const char *s) {
+    if (!s || !*s) return 0;
+    int any = 0;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') continue;
+        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+            (*p >= '0' && *p <= '9') || *p == '.' || *p == '_' ||
+            *p == '+' || *p == '-' || *p == '=' || *p == ':' || *p == '/') {
+            any = 1;
+            continue;
+        }
+        return 0;
+    }
+    return any;
+}
+
+static int ship_pkg_read(const char *path, char *mgr, size_t mn, char *pkgs, size_t pn) {
+    mgr[0] = 0;
+    pkgs[0] = 0;
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    char line[BUF_SIZE_MEDIUM];
+    if (!fgets(line, sizeof line, f)) { fclose(f); return -1; }
+    size_t l = strlen(line);
+    while (l && (line[l - 1] == '\n' || line[l - 1] == '\r' || line[l - 1] == ' ')) line[--l] = 0;
+    if (strcmp(line, "apk") != 0 && strcmp(line, "apt") != 0) { fclose(f); return -1; }
+    snprintf(mgr, mn, "%s", line);
+    size_t pos = 0;
+    while (fgets(line, sizeof line, f)) {
+        l = strlen(line);
+        while (l && (line[l - 1] == '\n' || line[l - 1] == '\r' || line[l - 1] == ' ')) line[--l] = 0;
+        if (!l) continue;
+        if (!ship_pkg_name_ok(line)) { fclose(f); return -1; }
+        int w = snprintf(pkgs + pos, pn - pos, "%s%s", pos ? " " : "", line);
+        if (w < 0 || pos + (size_t)w >= pn) break;
+        pos += (size_t)w;
+    }
+    fclose(f);
+    return pos > 0 ? 0 : -1;
+}
+
+static char *ship_pkg_files(const char *rootfs, const char *mgr, const char *pkgs) {
+    if (!rootfs || strchr(rootfs, '\'') || !ship_pkg_name_ok(pkgs)) return NULL;
+    char cmd[PATH_MAX + BUF_SIZE_LARGE];
+    if (strcmp(mgr, "apk") == 0)
+        snprintf(cmd, sizeof cmd, "chroot '%s' /sbin/apk info -L %s 2>/dev/null", rootfs, pkgs);
+    else
+        snprintf(cmd, sizeof cmd, "chroot '%s' /usr/bin/dpkg -L %s 2>/dev/null", rootfs, pkgs);
+    char *buf = malloc(BUF_SIZE_HUGE * 4);
+    if (!buf) return NULL;
+    buf[0] = 0;
+    char *const av[] = { "sh", "-c", cmd, NULL };
+    if (run_capture(av, buf, BUF_SIZE_HUGE * 4) != 0 || !buf[0]) {
+        free(buf);
+        return NULL;
+    }
+    return buf;
+}
+
+static int ship_pkg_owns(const char *filelist, const char *rel) {
+    if (!filelist || !rel || !*rel) return 0;
+    size_t rl = strlen(rel);
+    const char *p = filelist;
+    while (*p) {
+        while (*p == '/') p++;
+        const char *eol = strchr(p, '\n');
+        size_t ll = eol ? (size_t)(eol - p) : strlen(p);
+        while (ll && (p[ll - 1] == '\r' || p[ll - 1] == ' ')) ll--;
+        if (ll == rl && memcmp(p, rel, rl) == 0) return 1;
+        if (!eol) break;
+        p = eol + 1;
+    }
+    return 0;
+}
+
 int do_ship_container(const char *id, const char *out, const char *archlist) {
     if (!valid_name(id)) {
         fprintf(stderr, "minicontainer: ship: invalid container id\n");
@@ -412,6 +487,11 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
     /* pip packages with compiled code: fetched again per foreign CPU instead
      * of being copied (shipwheel.c). Scanned once, only when it can matter. */
     struct pyw *wplan = NULL;
+    char pkg_mgr[16] = "", pkg_list[BUF_SIZE_LARGE] = "", pkg_path[PATH_MAX], df_path[PATH_MAX];
+    char *pkg_files = NULL;
+    int has_pkg = fmt_path(pkg_path, sizeof pkg_path, "%s/packages", dir) == 0 &&
+                  ship_pkg_read(pkg_path, pkg_mgr, sizeof pkg_mgr, pkg_list, sizeof pkg_list) == 0;
+    fmt_path(df_path, sizeof df_path, "%s/Dockerfile", dir);
     for (int ai = 0; ai < na; ai++)
         if (strcmp(archs[ai], MC_ARCH) != 0) {
             wplan = pyw_scan(rootfs, pl.v, pl.n);
@@ -420,6 +500,7 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
                 pl_free(&pl);
                 return 1;
             }
+            if (has_pkg) pkg_files = ship_pkg_files(rootfs, pkg_mgr, pkg_list);
             break;
         }
 
@@ -473,6 +554,13 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
                 fmt_path(srcenv, sizeof srcenv, "%s/images/%s/env", img_base(), osn);
             }
             if (access(srcenv, R_OK) == 0) ship_cp(srcenv, aenv);
+            if (has_pkg) {
+                char apkg[PATH_MAX], adf[PATH_MAX];
+                fmt_path(apkg, sizeof apkg, "%s/packages", adir);
+                fmt_path(adf, sizeof adf, "%s/Dockerfile", adir);
+                ship_cp(pkg_path, apkg);
+                if (access(df_path, R_OK) == 0) ship_cp(df_path, adf);
+            }
         }
         int bad = 0;
         for (size_t i = 0; i < pl.n; i++) {
@@ -488,6 +576,7 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
             char src[PATH_MAX], a[BUF_SIZE_SMALL];
             int foreign = strcmp(archs[ai], MC_ARCH) != 0;
             if (foreign && pyw_owned(wplan, rel)) continue;      /* fetched for that CPU below */
+            if (foreign && pkg_files && ship_pkg_owns(pkg_files, rel)) continue; /* reinstalled on target */
             if (fmt_path(src, sizeof src, "%s/%s", rootfs, rel) < 0) { bad = 1; break; }
             if (ship_elf_arch(src, a, sizeof a) == 0 && strcmp(a, archs[ai]) != 0) {
                 /* Multi-CPU app directory (app-x86_64 + app-aarch64 built side by
@@ -601,6 +690,7 @@ out:
         char *const r[] = { "rm", "-rf", stage, NULL };
         run_wait(r);
     }
+    free(pkg_files);
     pyw_free(wplan);
     pl_free(&pl);
     return rc;
@@ -891,6 +981,39 @@ int do_ship_unpack(const char *bundle) {
         fmt_path(srcenv, sizeof srcenv, "%s/env", cdir);
         fmt_path(dstenv, sizeof dstenv, "%s/env", dststate);
         if (access(srcenv, R_OK) == 0) ship_cp(srcenv, dstenv);
+        char srcpkg[PATH_MAX], dstpkg[PATH_MAX], srcdf[PATH_MAX], dstdf[PATH_MAX];
+        fmt_path(srcpkg, sizeof srcpkg, "%s/packages", cdir);
+        fmt_path(dstpkg, sizeof dstpkg, "%s/packages", dststate);
+        fmt_path(srcdf, sizeof srcdf, "%s/Dockerfile", cdir);
+        fmt_path(dstdf, sizeof dstdf, "%s/Dockerfile", dststate);
+        if (access(srcdf, R_OK) == 0) ship_cp(srcdf, dstdf);
+        if (access(srcpkg, R_OK) == 0) {
+            ship_cp(srcpkg, dstpkg);
+            char umgr[16], upkgs[BUF_SIZE_LARGE];
+            if (geteuid() == 0 && !strchr(dstroot, '\'') &&
+                ship_pkg_read(dstpkg, umgr, sizeof umgr, upkgs, sizeof upkgs) == 0) {
+                char pcmd[PATH_MAX + BUF_SIZE_LARGE + 512];
+                printf("ship: installing packages for %s (%s): %s\n", MC_ARCH, umgr, upkgs);
+                if (strcmp(umgr, "apk") == 0)
+                    snprintf(pcmd, sizeof pcmd,
+                             "if [ ! -s '%s/etc/resolv.conf' ] && [ -r /etc/resolv.conf ]; then "
+                             "mkdir -p '%s/etc'; cp /etc/resolv.conf '%s/etc/resolv.conf'; fi; "
+                             "chroot '%s' /sbin/apk add --no-cache %s",
+                             dstroot, dstroot, dstroot, dstroot, upkgs);
+                else
+                    snprintf(pcmd, sizeof pcmd,
+                             "if [ ! -s '%s/etc/resolv.conf' ] && [ -r /etc/resolv.conf ]; then "
+                             "mkdir -p '%s/etc'; cp /etc/resolv.conf '%s/etc/resolv.conf'; fi; "
+                             "chroot '%s' /bin/sh -c 'apt-get update && apt-get install -y %s'",
+                             dstroot, dstroot, dstroot, dstroot, upkgs);
+                char *const pav[] = { "sh", "-c", pcmd, NULL };
+                if (run_wait(pav) != 0)
+                    fprintf(stderr, "ship: warning: could not install packages on %s "
+                                    "(check network, then run: sudo chroot '%s' %s)\n",
+                            MC_ARCH, dstroot,
+                            strcmp(umgr, "apk") == 0 ? "/sbin/apk add --no-cache ..." : "apt-get install -y ...");
+            }
+        }
     }
     write_file(dstptr, dstroot);
     {
