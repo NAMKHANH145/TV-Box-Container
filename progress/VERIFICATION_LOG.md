@@ -91,3 +91,26 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
 2. **Chiều `<DEV1>` (S905W `aarch64`) → `<HOMESERVER>` (Fedora 44 `x86_64`):**
    - Pack trực tiếp trên `<DEV1>` (`ARCHS=x86_64,aarch64`, không Docker daemon): **`PASS 6 / FAIL 0`** (`01_sklearn` 226 MiB / peak 123 MiB, `04_onnxruntime` 194 MiB / peak 55 MiB, `05_node` 150 MiB, `06_go_multiarch` 150 MiB, `07_go_single` từ chối `x86_64` đúng, `08_java` 419 MiB).
    - Verify trực tiếp trên `<HOMESERVER>` (`x86_64`, bất chấp host có `qemu-aarch64` binfmt): **`PASS 6 / FAIL 0`**, **0 ELF ngoại lai** mọi bài (`01_sklearn` `946/0`, `04_onnxruntime` `772/0`, `05_node` `696/0`, `06_go_multiarch` `40/0`, `07_go_single` bị từ chối đúng, `08_java` `975/0`), kết quả ML/SHA256 khớp 100% (`infer_s` `0.67 s` / `0.01 s`, runtime RSS `568–576 KiB`). Idle sau dọn dẹp trên cả `<DEV1>`, `<DEV2>`, `<HOMESERVER>`: `processes=0`, `cgroups=0`.
+
+## 2026-12-18 — branch `fix/on-dinh-demo` (chỉ sandbox x86_64, chưa chạy trên thiết bị)
+
+- **Máy đo:** sandbox Linux x86_64, nhân 6.18.44, chạy root. Cgroup ở chế độ lai: v2 chỉ có `hugetlb`, các bộ
+  điều khiển khác do v1 giữ. Vì vậy chạy container thật cần một bản build **chỉ dùng để thử**, bỏ qua việc ghi
+  controller cgroup; bản này không commit.
+- **Build gốc:** `make` (glibc static), 0 warning.
+- **`smoke-ui.sh`:** **32 PASS / 0 FAIL / 0 SKIP**, chạy cả root lẫn non-root (uid 65534). Có 2 bài mới:
+  - không còn Quick Run, phím `0` thoát;
+  - non-root `run` báo `needs root` kèm lệnh `sudo`.
+- **`smoke-docker.sh`:** **23 PASS / 0 FAIL**, cả root lẫn non-root.
+- **`local-test.sh` với bản build thử:**
+  - bản sửa: `PASS=144 FAIL=7 SKIP=15`;
+  - `main` gốc build cùng cách: `PASS=144 FAIL=7 SKIP=15`;
+  - 7 bài FAIL trùng nhau ở cả hai bản (pids, CPU cap, stats, memory.high, cpu.weight, bridge), đều do sandbox
+    thiếu controller cgroup v2 → không có hồi quy.
+- **Tái hiện lỗi "Permission denied" trên `main` gốc (bản build thử):**
+  - rootfs nằm sau thư mục `0750` → `mount /dev: Permission denied`. Bản sửa in ra thư mục bị chặn và cách sửa.
+  - Thư mục kho `0700` → bản sửa tự thêm `o+x` (`700 → 701`).
+- **Non-root `run` trên `main` gốc:** `/sys/fs/cgroup/cgroup.subtree_control: Permission denied`. Bản sửa báo
+  `needs root` và in lại lệnh với `sudo`.
+- **Còn phải làm trên TV Box trước demo:** `test.sh`, `smoke-ui.sh`, tạo container qua menu với `sudo minicontainer`.
+

@@ -190,7 +190,8 @@ static const char *UI_KEYS = "up/down - move    enter - choose    esc - back";
 static const char *UI_KEYS_FORM = "up/down - field    left/right - change    enter - edit    esc - back";
 
 /* One list screen. Returns the chosen index, -1 for back/quit, -2 when `s`
- * (allow_s & 1) is pressed, or -3/-4 for left/right when (allow_s & 2). */
+ * (allow_s & 1) is pressed, or -3/-4 for left/right when (allow_s & 2).
+ * With (allow_s & 4) the last entry is numbered and chosen as 0 (Quit). */
 static int ui_menu_ex(const char *title, const char *const *label, const char *const *help,
                       int n, int *selp, const char *keys, const char *status, int allow_s) {
     if (n > UI_MENU_MAX) n = UI_MENU_MAX;
@@ -212,8 +213,9 @@ static int ui_menu_ex(const char *title, const char *const *label, const char *c
         int last = first + room < n ? first + room : n;
         if (first > 0) { printf("        ... %d above\n", first); used++; }
         for (int i = first; i < last; i++) {
-            if (i == sel) printf("\033[7m    %2d  %-*s\033[0m\n", i + 1, ui_cols - 8, ui_cut(label[i], (size_t)ui_cols - 8));
-            else printf("    %2d  %s\n", i + 1, ui_cut(label[i], (size_t)ui_cols - 8));
+            int num = ((allow_s & 4) && i == n - 1) ? 0 : i + 1;
+            if (i == sel) printf("\033[7m    %2d  %-*s\033[0m\n", num, ui_cols - 8, ui_cut(label[i], (size_t)ui_cols - 8));
+            else printf("    %2d  %s\n", num, ui_cut(label[i], (size_t)ui_cols - 8));
             used++;
         }
         if (last < n) { printf("        ... %d below\n", n - last); used++; }
@@ -227,8 +229,9 @@ static int ui_menu_ex(const char *title, const char *const *label, const char *c
         if (k == 'U') sel = (sel + n - 1) % n;
         else if (k == 'D') sel = (sel + 1) % n;
         else if (k == '\r') return sel;
+        else if (k == '0' && (allow_s & 4)) { *selp = n - 1; return n - 1; }
         else if (k == '0' && n >= 10) { *selp = 9; return 9; }
-        else if (k >= '1' && k <= '9' && k - '1' < n) { *selp = k - '1'; return k - '1'; }
+        else if (k >= '1' && k <= '9' && k - '1' < n - ((allow_s & 4) ? 1 : 0)) { *selp = k - '1'; return k - '1'; }
     }
 }
 
@@ -715,6 +718,13 @@ static void ui_status(char *out, size_t n) {
     else
         snprintf(out, n, "%d running / %d container%s   %d image%s",
                  run, total, total == 1 ? "" : "s", img, img == 1 ? "" : "s");
+    /* Without root, Create/start/shell all fail with "Permission denied" from the
+     * kernel; say so where it is always visible. */
+    if (geteuid() != 0) {
+        char t[64];
+        snprintf(t, sizeof t, "%s", out);
+        snprintf(out, n, "NO ROOT - use sudo   %s", t);
+    }
 }
 
 static int ui_list_containers(char names[][64], char states[][16], char cmds[][96], int max) {
@@ -1174,7 +1184,6 @@ static void ui_text_page(const char *title, const char *const *lines, int n) {
 /* --------------------------------------------------------------- screens */
 
 static void ui_act_create(struct ui_cfg *c);
-static void ui_act_run_saved(struct ui_cfg *c);
 
 static int ui_container_alive(const char *id);
 static void ui_enter_container(const char *id, const char *note);
@@ -1440,7 +1449,7 @@ static int ui_name_ok(const char *s) {
     return 1;
 }
 
-/* Shared by Create, Settings and Quick Run: only values the runtime can use.
+/* Shared by Create and Settings: only values the runtime can use.
  * Returns 1 when fine; otherwise msg says why and *sel is the row to focus
  * (image 0, name 1, network 4, ports 5, volume 6 in both forms). */
 static int ui_cfg_check(const struct ui_cfg *c, char *msg, size_t mn, int *sel) {
@@ -1616,80 +1625,6 @@ static void ui_act_create(struct ui_cfg *c) {
     }
 }
 
-/* Quick Run is Create without the form: show the saved values first, so the
- * entry has an obvious purpose and nothing starts by accident. Enter on any row
- * is "Run it" (the rows are read-only), Esc cancels. */
-static int ui_quick_confirm(const struct ui_cfg *c) {
-    char status[64];
-    ui_status(status, sizeof status);
-    struct uifield fields[] = {
-        { "image", (char *)c->image, 0, 4, NULL, 0, 0, 0, 0 },
-        { "name", (char *)c->name, 0, 4, NULL, 0, 0, 0, 0 },
-        { "ram", (char *)c->ram, 0, 4, NULL, 0, 0, 0, 0 },
-        { "cpu %", (char *)c->cpu, 0, 4, NULL, 0, 0, 0, 0 },
-        { "network", (char *)c->net, 0, 4, NULL, 0, 0, 0, 0 },
-        { "ports", (char *)c->ports, 0, 4, NULL, 0, 0, 0, 0 },
-        { "volume", (char *)c->volume, 0, 4, NULL, 0, 0, 0, 0 },
-        { "command", (char *)"(the image's default)", 0, 4, NULL, 0, 0, 0, 0 },
-    };
-    return ui_form_keys("Quick Run  -  a new container from the saved Settings",
-                        fields, 8, "Run it",
-                        "nothing starts until you choose Run it; change the values in Settings",
-                        status, "enter - Run it    esc - cancel", 0);
-}
-
-/* Run the saved settings, showing exactly what will be used first. */
-static void ui_act_run_saved(struct ui_cfg *c) {
-    char msg[UI_LINE];
-    int sel = 0;
-    if (!ui_cfg_check(c, msg, sizeof msg, &sel)) {
-        ui_restore();
-        printf("\n  Settings: %s\n", msg);
-        fflush(stdout);
-        ui_pause();                    /* keep the reason visible */
-        (void)ui_begin();
-        return;
-    }
-    if (ui_quick_confirm(c) < 0) return;
-    /* The saved Settings carry no command, so a bare run would exit at once (the
-     * image's default shell reads EOF). Hold it open and land inside, exactly like
-     * Create with an empty command. */
-    char *a[24];
-    int n = 0;
-    a[n++] = (char *)ui_self();
-    a[n++] = (char *)"run";
-    a[n++] = (char *)"-d";
-    a[n++] = (char *)"--name";  a[n++] = c->name;
-    a[n++] = (char *)"--image"; a[n++] = c->image;
-    a[n++] = (char *)"--ram";   a[n++] = c->ram;
-    a[n++] = (char *)"--cpu";   a[n++] = c->cpu;
-    a[n++] = (char *)"--net";   a[n++] = c->net;
-    if (c->ports[0]) { a[n++] = (char *)"--publish"; a[n++] = c->ports; }
-    if (c->volume[0]) { a[n++] = (char *)"-v"; a[n++] = c->volume; }
-    a[n++] = (char *)"/bin/sh";
-    a[n++] = (char *)"-c";
-    a[n++] = (char *)"while :; do sleep 3600; done";
-    a[n] = NULL;
-
-    char out[1024] = "";
-    int rc = ui_run_quiet(a, out, sizeof out);
-    if (rc != 0) { ui_show_text("The container did not start", out); return; }
-    char actual[64] = "";
-    ui_last_line(out, actual, sizeof actual);
-    if (!actual[0]) snprintf(actual, sizeof actual, "%s", c->name);
-    char note[200] = "";
-    if (strcmp(actual, c->name) != 0)
-        snprintf(note, sizeof note, "'%s' was already taken, so the runtime named it '%s'",
-                 c->name, actual);
-    for (int i = 0; i < 12 && !ui_container_alive(actual); i++) usleep(150 * 1000);
-    if (!ui_container_alive(actual)) {
-        ui_show_text("The container did not stay up",
-                     "It exited right after it started, so there is nothing to enter.");
-        return;
-    }
-    ui_enter_container(actual, note[0] ? note : NULL);
-}
-
 static void ui_act_settings(struct ui_cfg *c) {
     char detach[8];
     snprintf(detach, sizeof detach, "%d", c->detach);
@@ -1708,11 +1643,11 @@ static void ui_act_settings(struct ui_cfg *c) {
     char status[64];
     ui_status(status, sizeof status);
     char hint[PATH_MAX + 96];
-    snprintf(hint, sizeof hint, "saved to %s; used by Run and as the Create prefill",
+    snprintf(hint, sizeof hint, "saved to %s; used as the Create prefill",
              ui_conf_path());
     int start_sel = 0;
     for (;;) {
-        if (ui_form("Settings  (defaults for Run / Create)", fields, 8, "Save",
+        if (ui_form("Settings  (defaults for Create)", fields, 8, "Save",
                     hint, status, start_sel) < 0)
             return;
         char msg[UI_LINE];
@@ -2002,7 +1937,7 @@ static void ui_act_images_store(struct ui_cfg *c) {
         "Use as the default image", "Remove it",
     };
     static const char *const help[] = {
-        "writes image= into the menu defaults used by Run and Create",
+        "writes image= into the menu defaults used by Create",
         "rmi <name>: deletes it from the store",
     };
     int sel = ui_sel[ui_depth];
@@ -2683,9 +2618,8 @@ int do_menu(int argc, char **argv) {
     static const char *const label[] = {
         "Containers        list them, then open one",
         "Create a container",
-        "Quick Run         run the saved Settings, shown first",
         "Images            catalog, pull, build, local store",
-        "Settings          defaults for Create and Quick Run",
+        "Settings          defaults for Create",
         "Doctor            check kernel, cgroup, network, storage",
         "Ship              move a container to another machine",
         "Update            check the newest release",
@@ -2695,36 +2629,35 @@ int do_menu(int argc, char **argv) {
     static const char *const help[] = {
         "enter - details, s - shell; with none, it opens Create",
         "one form; image, ports, volume and command are pickers",
-        "shows the saved values and the exact command first; nothing starts until Run it",
         "pull an image, build one, or see what is already stored",
-        "edit the values Create and Quick Run start from",
+        "edit the values Create starts from",
         "each check prints the command it runs and its output",
         "packs a container (its files and config) into one file, or unpacks one",
         "compare this binary with the newest release",
         "what every key does, and the CLI behind each screen",
         "leave the menu; containers keep running",
     };
-    static const char *const mkeys = "up/down - move   enter or 1-9,0 - choose   q - quit";
+    static const char *const mkeys = "up/down - move   enter or 1-8,0 - choose   q - quit";
     ui_depth = 0;
     for (;;) {
         char status[64];
         ui_status(status, sizeof status);
         int sel = ui_sel[0];
-        int r = ui_menu("What do you want to do?", label, help, 10, &sel, mkeys, status);
+        /* 4: the last entry (Quit) is shown and chosen as 0 */
+        int r = ui_menu_ex("What do you want to do?", label, help, 9, &sel, mkeys, status, 4);
         ui_sel[0] = sel;
         if (r < 0) break;
         ui_depth = 1;
         switch (r) {
         case 0: ui_act_containers(&c); break;
         case 1: ui_act_create(&c); break;
-        case 2: ui_act_run_saved(&c); break;
-        case 3: ui_act_images(&c); break;
-        case 4: ui_act_settings(&c); break;
-        case 5: ui_act_doctor(&c); break;
-        case 6: ui_act_ship(); break;
-        case 7: ui_act_update(); break;
-        case 8: ui_act_help(); break;
-        case 9: goto done;
+        case 2: ui_act_images(&c); break;
+        case 3: ui_act_settings(&c); break;
+        case 4: ui_act_doctor(&c); break;
+        case 5: ui_act_ship(); break;
+        case 6: ui_act_update(); break;
+        case 7: ui_act_help(); break;
+        case 8: goto done;
         }
         ui_depth = 0;
     }
@@ -2737,9 +2670,9 @@ done:
 void print_menu_help(const char *prog) {
     printf("Usage: %s menu\n\n"
            "Full-screen menu (fills the terminal) to do everything without flags:\n"
-           "  Containers - Create - Run - Images - Settings - Doctor - Ship - Update - Help\n"
+           "  Containers - Create - Images - Settings - Doctor - Ship - Update - Help\n"
            "  up/down (or j/k) move, enter chooses, left/right changes a value in a form,\n"
-           "  esc goes back or quits, ctrl-c quits; 1-9 and 0 (Quit) jump to an entry\n"
+           "  esc goes back or quits, ctrl-c quits; 1-8 and 0 (Quit) jump to an entry\n"
            "  in Containers, `s` opens a shell at once (or starts the container first)\n"
            "  Settings stores image/name/ram/cpu/net/ports/volume in\n"
            "    " UI_CONF_DEFAULT " (override with MC_UI_CONF)\n"

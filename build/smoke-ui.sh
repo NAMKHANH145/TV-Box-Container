@@ -105,15 +105,25 @@ if command -v script >/dev/null 2>&1; then
         bad "menu pty" "rc=$rc"
     fi
 
-    # 8. dieu huong mui ten: xuong 4 lan -> Settings, phai hien image da luu
+    # 7b. Quick Run is gone; the main list ends with "0  Quit" and 0 quits
+    ( sleep 1; printf '0' ) | timeout 25 script -qec "$MC menu" /dev/null >"$tmp/tui0" 2>&1
+    rc=$?
+    if [ $rc -eq 0 ] && ! grep -aq "Quick Run" "$tmp/tui0" && grep -aq " 0  Quit" "$tmp/tui0" \
+        && grep -aq "bye." "$tmp/tui0"; then
+        ok "menu (pty): no Quick Run entry, Quit is numbered 0 and the 0 key quits"
+    else
+        bad "menu pty quit-0 / no Quick Run" "rc=$rc"
+    fi
+
+    # 8. dieu huong mui ten: xuong 3 lan -> Settings, phai hien image da luu
     printf 'image=busybox-local\nname=smoke\nram=32M\ncpu=20\nnet=isolated\ndetach=0\n' >"$conf"
-    ( sleep 1; printf '\033[B\033[B\033[B\033[B'; sleep 0.5; printf '\r'
+    ( sleep 1; printf '\033[B\033[B\033[B'; sleep 0.5; printf '\r'
       sleep 0.8; printf 'q'; sleep 0.5; printf 'q' ) \
         | timeout 30 script -qec "MC_UI_CONF=$conf $MC menu" /dev/null >"$tmp/tui2" 2>&1
     rc=$?
     if [ $rc -eq 0 ] && grep -aq "Settings" "$tmp/tui2" \
         && grep -aq "image      busybox-local" "$tmp/tui2" && grep -aq "bye." "$tmp/tui2"; then
-        ok "menu (pty): 4x Down -> Settings shows the saved image, q goes back"
+        ok "menu (pty): 3x Down -> Settings shows the saved image, q goes back"
     else
         bad "menu pty navigation" "rc=$rc"
     fi
@@ -127,7 +137,7 @@ if command -v script >/dev/null 2>&1; then
 ] }
 JSON
     # open Images -> Catalog -> right-arrow cycles group to [Base], then open first app detail
-    ( sleep 1; printf '4'; sleep 0.4; printf '\r'; sleep 0.5; printf '\033[C'; sleep 0.4; printf '\r'
+    ( sleep 1; printf '3'; sleep 0.4; printf '\r'; sleep 0.5; printf '\033[C'; sleep 0.4; printf '\r'
       sleep 0.8; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5; printf 'q'
       sleep 0.5 ) \
         | timeout 30 script -qec "MC_CATALOG_FILE=$tmp/apps.json $MC menu" /dev/null >"$tmp/tui3" 2>&1
@@ -182,7 +192,7 @@ JSON
     printf '/tmp/not-real\n' >"$tmp/state2/packme/rootfs"
     printf '/bin/sh\000-i\000' >"$tmp/state2/packme/argv"
     printf '%s\n' "$squatter2" >"$tmp/state2/packme/pid"
-    ( sleep 1; printf '7'; sleep 0.6; printf '\r'; sleep 0.8; printf '\r'; sleep 0.8
+    ( sleep 1; printf '6'; sleep 0.6; printf '\r'; sleep 0.8; printf '\r'; sleep 0.8
       printf '\r'; sleep 0.8; printf '\r'; sleep 3 ) \
         | timeout 30 script -qec "HOME=$st2 MC_STATE_BASE=$tmp/state2 MC_IMG_BASE=$tmp/base2 $MC menu" /dev/null >"$tmp/tui5b" 2>&1
     rc=$?
@@ -198,7 +208,7 @@ JSON
     fi
 
     # 10. Ship is the "container in one file" screen: pack / unpack / look inside
-    ( sleep 1; printf '7'; sleep 0.8; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5 ) \
+    ( sleep 1; printf '6'; sleep 0.8; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5 ) \
         | timeout 30 script -qec "$MC menu" /dev/null >"$tmp/tui4" 2>&1
     rc=$?
     if [ $rc -eq 0 ] && grep -aq "Ship  -  move a container to another machine" "$tmp/tui4" \
@@ -255,7 +265,7 @@ JSON
 
     # 14. Settings refuses a name with a space and puts the cursor back on it
     printf 'image=alpine-3.19\nname=app\nram=64M\ncpu=50\nnet=host\ndetach=1\n' >"$conf2"
-    ( sleep 1; printf '5'; sleep 0.6; printf '\033[B'; sleep 0.3; printf '\r'; sleep 0.5
+    ( sleep 1; printf '4'; sleep 0.6; printf '\033[B'; sleep 0.3; printf '\r'; sleep 0.5
       printf 'bad name\r'; sleep 0.8
       printf '\033[B\033[B\033[B\033[B\033[B\033[B\033[B'; sleep 0.4; printf '\r'; sleep 0.8
       printf '\r'; sleep 0.6; printf '\033'; sleep 0.5; printf 'q' ) \
@@ -309,7 +319,7 @@ JSON
 
     # 18. Esc in a text prompt cancels; it is not stored as text (^[)
     printf 'image=alpine-3.19\nname=app\nram=64M\ncpu=50\nnet=host\ndetach=1\n' >"$conf2"
-    ( sleep 1; printf '5'; sleep 0.8; printf '\033[B'; sleep 0.3; printf '\r'; sleep 0.5
+    ( sleep 1; printf '4'; sleep 0.8; printf '\033[B'; sleep 0.3; printf '\r'; sleep 0.5
       printf 'zz'; sleep 0.3; printf '\033'; sleep 0.6
       printf '\033'; sleep 0.5; printf 'q' ) \
         | timeout 30 script -qec "MC_UI_CONF=$conf2 MC_IMG_BASE=$tmp/store2 MC_STATE_BASE=$tmp/empty $MC menu" /dev/null >"$tmp/tui13" 2>&1
@@ -363,7 +373,7 @@ JSON
     printf '/bin/sh -i\n' >"$st/app/cmd"
     echo 0 >"$st/app/pid"
     echo "$tmp/shiproot" >"$st/app/rootfs"
-    ( sleep 1; printf '7'; sleep 0.6; printf '\r'; sleep 0.6; printf '\r'; sleep 0.6
+    ( sleep 1; printf '6'; sleep 0.6; printf '\r'; sleep 0.6; printf '\r'; sleep 0.6
       printf 'bundle\r'; sleep 0.8; printf '\r'; sleep 2
       printf 'q'; sleep 0.5; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5 ) \
         | timeout 40 script -qec "HOME=$tmp/shiphome MC_STATE_BASE=$st MC_IMG_BASE=$tmp/shipimg $MC menu" /dev/null >"$tmp/tui16" 2>&1
@@ -412,7 +422,7 @@ JSON
 
     # 22. Update compares against a feed we control (file://) and shows the command
     printf '{ "tag_name": "v9.9.9", "name": "fake" }\n' >"$tmp/rel.json"
-    ( sleep 1; printf '8'; sleep 1.2; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5 ) \
+    ( sleep 1; printf '7'; sleep 1.2; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5 ) \
         | timeout 30 script -qec "MC_RELEASES_URL=file://$tmp/rel.json $MC menu" /dev/null >"$tmp/tui17" 2>&1
     rc=$?
     if [ $rc -eq 0 ] && grep -aq "update available" "$tmp/tui17" \
@@ -423,7 +433,7 @@ JSON
     fi
 
     # 23. Help pages: a long page shows its position and space pages down
-    ( sleep 1; printf '9'; sleep 0.6; printf '\r'; sleep 0.6; printf ' '; sleep 0.6
+    ( sleep 1; printf '8'; sleep 0.6; printf '\r'; sleep 0.6; printf ' '; sleep 0.6
       printf 'q'; sleep 0.5; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5 ) \
         | timeout 30 script -qec "$MC menu" /dev/null >"$tmp/tui18" 2>&1
     rc=$?
@@ -436,6 +446,25 @@ JSON
 else
     note "menu pty (no 'script' command to create a pty)"
     note "menu pty navigation (no 'script' command)"
+fi
+
+# 24. without root, run/stop/... say "needs root" and print the sudo command
+#     instead of the kernel's bare "Permission denied"; --help still works
+if [ "$(id -u)" -ne 0 ]; then asuser() { "$@"; }
+elif command -v setpriv >/dev/null 2>&1; then
+    asuser() { setpriv --reuid=65534 --regid=65534 --clear-groups "$@"; }
+else asuser() { return 99; }
+fi
+cp "$MC" "$tmp/mc-user" 2>/dev/null && chmod 755 "$tmp" "$tmp/mc-user"
+asuser "$tmp/mc-user" run --rootfs=/nonexistent /bin/sh -c 'echo a b' >"$tmp/nr" 2>&1
+rc=$?
+if [ $rc -eq 99 ]; then
+    note "non-root run message (no setpriv to drop root)"
+elif [ $rc -ne 0 ] && grep -q "needs root" "$tmp/nr" && grep -q "sudo .*mc-user run" "$tmp/nr" \
+    && asuser "$tmp/mc-user" run --help 2>&1 | grep -q '^Usage:'; then
+    ok "non-root run: says it needs root and prints the sudo command; --help still works"
+else
+    bad "non-root run message" "rc=$rc $(head -2 "$tmp/nr")"
 fi
 
 printf "\nTOTAL: %d PASS / %d FAIL / %d SKIP\n" "$pass" "$fail" "$skip"

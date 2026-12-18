@@ -19,9 +19,11 @@ sudo minicontainer         # menu toàn màn hình
   Nó ghi mặc định vào `/etc/minicontainer/ui.conf` (`MC_UI_CONF` để đổi) và, nếu kho image rỗng,
   hỏi pull một image nền (mặc định `alpine-3.19`). `setup --yes` dùng cho script/CI (không hỏi).
 - `minicontainer` không tham số trên TTY mở **menu** (nhãn tiếng Anh): `1 Containers`,
-  `2 Create a container`, `3 Quick Run`, `4 Images`, `5 Settings`, `6 Doctor`, `7 Ship`, `8 Update`, `9 Help`, `0 Quit`.
-- Phím: `↑↓` hoặc `j/k`, `Enter` chọn, `1-9`/`0` phím tắt, `q`/`Esc` quay lại. Dòng gợi ý ở đáy màn
+  `2 Create a container`, `3 Images`, `4 Settings`, `5 Doctor`, `6 Ship`, `7 Update`, `8 Help`, `0 Quit`.
+- Phím: `↑↓` hoặc `j/k`, `Enter` chọn, `1-8`/`0` phím tắt, `q`/`Esc` quay lại. Dòng gợi ý ở đáy màn
   hình giải thích mục đang chọn.
+- Menu phải mở bằng **`sudo minicontainer`**. Không có root thì đầu màn hình hiện
+  `NO ROOT - use sudo`, và Create/start/shell báo "needs root" kèm đúng lệnh `sudo` cần chạy.
 - Luồng thường dùng: **2 Create** → chọn image (danh sách, không phải gõ) → `Create` → vào thẳng shell
   trong container (prompt có tên container). `exit` ra ngoài, container **vẫn chạy**, quay về menu.
   Vào lại: **1 Containers** → `s`.
