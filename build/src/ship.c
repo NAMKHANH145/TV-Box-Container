@@ -314,7 +314,17 @@ static char *ship_pkg_files(const char *rootfs, const char *mgr, const char *pkg
     if (!rootfs || strchr(rootfs, '\'') || !ship_pkg_name_ok(pkgs)) return NULL;
     char cmd[PATH_MAX + BUF_SIZE_LARGE];
     if (strcmp(mgr, "apk") == 0)
-        snprintf(cmd, sizeof cmd, "chroot '%s' /sbin/apk info -L %s 2>/dev/null", rootfs, pkgs);
+        snprintf(cmd, sizeof cmd,
+                 "chroot '%s' /bin/sh -c 'seen=\"\"; queue=\"%s\"; "
+                 "while [ -n \"$queue\" ]; do next=\"\"; "
+                 "for p in $queue; do "
+                 "case \" $seen \" in *\" $p \"*) continue;; esac; "
+                 "seen=\"$seen $p\"; "
+                 "/sbin/apk info -q -L \"$p\" 2>/dev/null; "
+                 "for d in $(/sbin/apk info -q -R \"$p\" 2>/dev/null); do "
+                 "case \" $seen \" in *\" $d \"*) ;; *) next=\"$next $d\";; esac; "
+                 "done; done; queue=\"$next\"; done'",
+                 rootfs, pkgs);
     else
         snprintf(cmd, sizeof cmd, "chroot '%s' /usr/bin/dpkg -L %s 2>/dev/null", rootfs, pkgs);
     char *buf = malloc(BUF_SIZE_HUGE * 4);
