@@ -1,0 +1,263 @@
+% =========================================================
+% settings.tex — cấu hình chung cho báo cáo
+% Biên dịch được bằng pdfLaTeX (Overleaf mặc định) hoặc XeLaTeX.
+% =========================================================
+
+% ---------- Lề trang (chỉ khai báo MỘT lần) ----------
+\usepackage[a4paper, top=2.5cm, bottom=3cm, left=3cm, right=2cm]{geometry}
+
+% ---------- Font và tiếng Việt ----------
+\usepackage{iftex}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\ifPDFTeX
+    % pdfLaTeX: gói vietnam (vntex) + Times
+    \usepackage{mathptmx}
+    \usepackage[utf8]{vietnam}
+    \usepackage{textcomp}
+    \usepackage[scaled=0.92]{helvet}
+\else
+    % XeLaTeX / LuaLaTeX: font OpenType có đủ dấu tiếng Việt
+    \usepackage{mathptmx}
+    \usepackage{fontspec}
+    \setmainfont{TeX Gyre Termes}
+    \setsansfont{TeX Gyre Heros}[Scale=0.92]
+    \setmonofont{DejaVu Sans Mono}[Scale=0.82]
+\fi
+
+% Đặt lại tên tiếng Việt (an toàn với cả hai engine)
+\AtBeginDocument{%
+    \renewcommand{\chaptername}{Chương}%
+    \renewcommand{\figurename}{Hình}%
+    \renewcommand{\tablename}{Bảng}%
+    \renewcommand{\contentsname}{MỤC LỤC}%
+    \renewcommand{\listfigurename}{DANH MỤC HÌNH VẼ}%
+    \renewcommand{\listtablename}{DANH MỤC BẢNG BIỂU}%
+    \renewcommand{\bibname}{TÀI LIỆU THAM KHẢO}%
+}
+
+% ---------- Bảng, danh sách, hình ----------
+\usepackage{graphicx}
+\graphicspath{{images/}{./}}
+\usepackage{float}          % [H]
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{enumitem}
+\usepackage{indentfirst}
+\usepackage{caption}
+\captionsetup{font=small, labelfont=bf, labelsep=period}
+\newcolumntype{Z}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+\setlength\parindent{1cm}
+\setlength{\emergencystretch}{3em}
+\setlength{\parskip}{3pt}
+\linespread{1.15}
+
+% Biểu thức toán: giãn cách
+\makeatletter
+\g@addto@macro\normalsize{%
+  \setlength\abovedisplayskip     {10pt}
+  \setlength\belowdisplayskip     {10pt}
+  \setlength\abovedisplayshortskip{8pt}
+  \setlength\belowdisplayshortskip{8pt}
+}
+\makeatother
+\setlength{\jot}{8pt}
+\numberwithin{equation}{chapter}
+\numberwithin{figure}{chapter}
+\numberwithin{table}{chapter}
+
+\newlist{tasklist}{itemize}{1}
+\setlist[tasklist]{label=\textbullet, leftmargin=1.2em, nosep}
+
+% ---------- Màu ----------
+\usepackage{xcolor}
+\definecolor{maincolor}{RGB}{0, 105, 166}
+\definecolor{lightgray}{RGB}{242, 242, 242}
+\definecolor{codebg}{RGB}{247, 248, 250}
+\definecolor{codecomment}{RGB}{110, 120, 130}
+\definecolor{codekw}{RGB}{0, 90, 150}
+\definecolor{codestr}{RGB}{160, 60, 20}
+\definecolor{okgreen}{RGB}{0, 140, 70}
+\definecolor{sami}{RGB}{24, 71, 133}
+\definecolor{sami1}{RGB}{16, 54, 103}
+\definecolor{sami2}{RGB}{0, 160, 107}
+\definecolor{sami3}{RGB}{223, 53, 57}
+\definecolor{samituoisang}{RGB}{0, 166, 173}
+\definecolor{sami4}{RGB}{54, 117, 23}
+\definecolor{sami5}{RGB}{236, 135, 14}
+
+\newcommand{\maincolorit}[1]{{\color{maincolor}\textit{#1}}}
+\newcommand{\maincolorbf}[1]{{\color{maincolor}\textbf{#1}}}
+\newcommand{\maincolor}[1]{{\color{maincolor} #1}}
+\newcommand{\red}[1]{{\color{red} #1}}
+
+% Ô "cần điền" (hiện chữ đỏ in nghiêng)
+\newcommand{\fillin}[1]{\textcolor{red}{\textit{[#1]}}}
+
+% ---------- Đơn vị, in đậm trong math ----------
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,}, group-separator={.}, group-minimum-digits=4,
+         range-phrase={~đến~}, range-units=single, list-final-separator={~và~}}
+\usepackage{contour}
+\contourlength{0.01em}
+% \bm tự định nghĩa bằng contour (KHÔNG nạp gói bm để tránh trùng tên)
+\newcommand{\bm}[1]{\contour[8]{black}{$ #1 $}}
+
+% Icon: dùng fontawesome nếu có, nếu không thì thay bằng ký hiệu đơn giản
+\IfFileExists{fontawesome.sty}{%
+    \usepackage{fontawesome}%
+}{%
+    \newcommand{\faFolderOpen}{$\triangleright$}%
+    \newcommand{\faLightbulbO}{$\star$}%
+    \newcommand{\faLock}{$\blacksquare$}%
+    \newcommand{\faUnlock}{$\square$}%
+}
+
+% ---------- Mã nguồn ----------
+\usepackage{listings}
+\lstdefinestyle{cstyle}{
+    language=C,
+    backgroundcolor=\color{codebg},
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{codekw}\bfseries,
+    commentstyle=\color{codecomment}\itshape,
+    stringstyle=\color{codestr},
+    numbers=left, numberstyle=\tiny\color{codecomment}, numbersep=6pt,
+    frame=leftline, rulecolor=\color{maincolor}, framerule=1.5pt,
+    xleftmargin=1.6em, framexleftmargin=0.6em,
+    breaklines=true, breakatwhitespace=true,
+    showstringspaces=false, tabsize=4,
+    columns=fullflexible, keepspaces=true,
+    aboveskip=8pt, belowskip=8pt,
+    morekeywords={pid_t, size_t, sig_atomic_t},
+}
+\lstdefinestyle{shstyle}{
+    language=bash,
+    backgroundcolor=\color{codebg},
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{codekw},
+    commentstyle=\color{codecomment}\itshape,
+    stringstyle=\color{codestr},
+    frame=leftline, rulecolor=\color{sami2}, framerule=1.5pt,
+    xleftmargin=1em, framexleftmargin=0.6em,
+    breaklines=true, showstringspaces=false,
+    columns=fullflexible, keepspaces=true,
+    aboveskip=8pt, belowskip=8pt,
+}
+\lstset{style=cstyle}
+\renewcommand{\lstlistingname}{Đoạn mã}
+\newcommand{\code}[1]{\texttt{#1}}
+
+% ---------- TikZ / đồ thị ----------
+\usepackage{tikz}
+\usetikzlibrary{calc, math, positioning, arrows.meta, shapes.geometric,
+                fit, backgrounds, shadows, patterns}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16, /pgf/number format/use comma}
+
+% ---------- Hộp nội dung (tcolorbox) ----------
+\usepackage[many]{tcolorbox}
+\tcbset{
+    customstyle/.style={
+        breakable, enhanced, outer arc=0pt, arc=0pt,
+        colframe=maincolor, colback=gray!10!white,
+        attach boxed title to top left,
+        boxed title style={colback=maincolor, outer arc=0pt, arc=0pt, top=1pt, bottom=1pt},
+        fonttitle=\bfseries
+    }
+}
+
+% Hộp "Ghi chú" dùng trong báo cáo
+\newtcolorbox{note}[1][Ghi chú]{
+    enhanced, breakable, sharp corners,
+    colback=maincolor!5!white, colframe=maincolor,
+    boxrule=0pt, leftrule=3pt,
+    left=6pt, right=6pt, top=4pt, bottom=4pt,
+    title=#1, coltitle=maincolor, fonttitle=\bfseries,
+    colbacktitle=maincolor!5!white, titlerule=0pt,
+    before skip=8pt, after skip=8pt
+}
+
+% Hộp "Bài học" (liên hệ lý thuyết HĐH)
+\newtcolorbox{lesson}[1][Liên hệ lý thuyết]{
+    enhanced, breakable, sharp corners,
+    colback=sami2!6!white, colframe=sami2!80!black,
+    boxrule=0pt, leftrule=3pt,
+    left=6pt, right=6pt, top=4pt, bottom=4pt,
+    title=#1, coltitle=sami2!70!black, fonttitle=\bfseries,
+    colbacktitle=sami2!6!white, titlerule=0pt,
+    before skip=8pt, after skip=8pt
+}
+
+% ---------- Chân trang ----------
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\newcommand{\mcfooter}{%
+    \noindent
+    \tikz[baseline]{
+        \draw[line width=0.4mm, maincolor] (-7.5,0) -- (5,0);
+        \draw[fill=maincolor, draw=maincolor]
+            (4.2,0)--(4.5,0.3)--(5.7,0.3)--(5.4,0)--(5.7,-0.3)--(4.5,-0.3)--cycle;
+        \draw[fill=maincolor!50!white, draw=maincolor!50!white]
+            (5.55,0)--(5.85,0.3)--(6.05,0.3)--(5.75,0)--(6.05,-0.3)--(5.85,-0.3)--cycle;
+        \draw[fill=maincolor, draw=maincolor]
+            (5.9,0)--(6.2,0.3)--(7.6,0.3)--(7.6,-0.3)--(6.2,-0.3)--cycle;
+        \node at (4.45,0.02)[anchor=west]{\color{white}\textbf{\thepage}};
+    }%
+}
+\fancyfoot[C]{\mcfooter}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\mcfooter}}
+
+% ---------- Kiểu dấu đầu dòng ----------
+\renewcommand{\labelitemi}{$\textcolor{maincolor}{\bullet}$}
+\renewcommand{\labelitemii}{$\textcolor{maincolor}{\cdot}$}
+\renewcommand{\labelitemiii}{$\textcolor{maincolor}{\diamond}$}
+\renewcommand{\labelitemiv}{$\textcolor{maincolor}{\ast}$}
+
+% ---------- Tiêu đề chương / mục (titlesec TRƯỚC hyperref) ----------
+\usepackage[explicit]{titlesec}
+\titleformat{\chapter}[display]
+    {\normalfont\Large\rmfamily}
+    {\raggedleft\textbf{\textcolor{maincolor}{{\huge\chaptername}~{\fontsize{40}{40}\selectfont\thechapter}\vskip2pt\rule{\textwidth}{2pt}}}}{4pt}
+    {\raggedright\fontsize{20}{24}\selectfont{\maincolor{\textbf{#1}}}\vskip 0pt}
+\titlespacing*{\chapter}{0pt}{-28pt}{8pt}
+\titleformat{name=\chapter, numberless}[display]
+    {\normalfont\Large\rmfamily}{}{0pt}
+    {\centering\fontsize{20}{24}\selectfont{\maincolor{\textbf{#1}}}\vskip 6pt}
+\titlespacing*{name=\chapter, numberless}{0pt}{-20pt}{14pt}
+\titleformat{\section}
+    {\color{maincolor}\normalfont\Large\bfseries}
+    {\color{maincolor}\thesection}{1em}{\color{maincolor}#1}
+\titleformat{\subsection}
+    {\color{maincolor}\normalfont\large\bfseries}
+    {\color{maincolor}\thesubsection}{1em}{\color{maincolor}#1}
+\titleformat{\subsubsection}
+    {\color{maincolor}\normalfont\normalsize\bfseries}
+    {\color{maincolor}\thesubsubsection}{1em}{\color{maincolor}#1}
+
+% ---------- Mục lục ----------
+\usepackage[titles]{tocloft}
+\renewcommand{\cftchappresnum}{Chương }
+\renewcommand{\cftchapaftersnum}{: }
+\setlength{\cftchapnumwidth}{6.5em}
+\renewcommand{\cftchapleader}{\cftdotfill{\cftdotsep}}
+
+% ---------- hyperref: nạp SAU CÙNG ----------
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks = true,
+    linkcolor  = black,
+    citecolor  = black,
+    urlcolor   = black,
+    pdftitle   = {Báo cáo Hệ điều hành - minicontainer},
+}
+\usepackage{url}

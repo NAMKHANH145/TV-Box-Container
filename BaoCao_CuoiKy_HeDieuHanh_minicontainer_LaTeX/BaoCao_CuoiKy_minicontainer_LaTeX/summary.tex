@@ -1,0 +1,35 @@
+% =========================================================
+% TÓM TẮT
+% =========================================================
+\chapter*{TÓM TẮT}
+\addcontentsline{toc}{chapter}{TÓM TẮT}
+
+Báo cáo trình bày quá trình thiết kế, triển khai và đánh giá hệ thống minicontainer.
+Công cụ được phát triển bằng ngôn ngữ C và đóng gói thành tệp thực thi độc lập, cho phép
+triển khai trên nhiều thiết bị mà không cần cài đặt thêm thư viện.
+Khi người dùng chạy một ứng dụng, chương trình tạo ra một tiến trình giám sát ngắn hạn để dựng môi trường
+tách biệt, áp đặt các giới hạn về bộ nhớ, CPU, băng thông đĩa và thu dọn toàn bộ tài nguyên ngay khi ứng dụng kết thúc.
+
+Để đáp ứng nhu cầu sử dụng, hệ thống hoàn thiện năm nhóm chức năng chính:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Quản lý vòng đời và tài nguyên:} Khởi chạy, theo dõi mức tiêu thụ, truy cập
+    vào bên trong container đang hoạt động, dừng hoặc xoá mà không để sót tiến trình hay tài nguyên sau khi kết thúc.
+    \item \textbf{Chế độ mạng linh hoạt:} Hỗ trợ dùng chung mạng với máy chủ, tách biệt hoàn toàn
+     khỏi mạng ngoài hoặc kết nối qua cầu nối mạng ảo kèm ánh xạ cổng ra mạng nội bộ.
+    \item \textbf{Quản lý phần mềm:} Tải trực tiếp các image có sẵn từ kho trực tuyến
+    hoặc tự xây dựng image mới.
+    \item \textbf{Đóng gói ứng dụng giữa các thiết bị:} Đóng gói container thành một tệp chứa sẵn các
+          biến thể cho từng loại CPU, đồng thời tự thay thế các thư viện phụ thuộc phần cứng để
+          máy nhận chạy trực tiếp không cần giả lập.
+    \item \textbf{Giao diện sử dụng thuận tiện:} Cung cấp đồng thời dòng lệnh trực tiếp, chế độ tương
+    thích cú pháp kiểu Docker, trình hỏi đáp từng bước, menu điều khiển toàn màn hình và
+    chức năng kiểm tra sẵn sàng thiết bị kèm gợi ý khắc phục.
+\end{itemize}
+
+Với đặc tính gọn nhẹ, minicontainer phù hợp để chạy song song nhiều dịch vụ nhỏ trên TV Box, bộ định
+tuyến hoặc máy tính nhúng như thu thập dữ liệu cảm biến, máy chủ web nội bộ hay lưu trữ dữ liệu nhẹ.
+Công cụ đồng thời rút ngắn quy trình chuyển ứng dụng từ máy tính cá nhân sang thiết bị biên vận hành.
+Bên cạnh đó, hệ thống vẫn tồn tại hai hạn chế chính. Thứ nhất, chương trình vẫn yêu cầu quyền quản trị khi
+chạy và đòi hỏi nhân Linux đủ mới có đầy đủ cơ chế giới hạn tài nguyên. Thứ hai, để giữ cấu trúc tối giản,
+công cụ chưa hỗ trợ điều phối cụm nhiều máy hay tự khôi phục container khi thiết bị khởi động lại.
+

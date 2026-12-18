@@ -1,0 +1,23 @@
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {1.1}{\ignorespaces Mô hình cô lập ứng dụng và thư viện bằng container\relax }}{1}{figure.caption.9}%
+\contentsline {figure}{\numberline {1.2}{\ignorespaces Vòng đời container: Docker và minicontainer\relax }}{4}{figure.caption.10}%
+\contentsline {figure}{\numberline {1.3}{\ignorespaces Quy trình phát triển tính năng\relax }}{5}{figure.caption.13}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {2.1}{\ignorespaces Thiết bị TV Box Amlogic S905W\relax }}{7}{figure.caption.14}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {3.1}{\ignorespaces Kiến trúc bốn tầng của minicontainer\relax }}{12}{figure.caption.18}%
+\contentsline {figure}{\numberline {3.2}{\ignorespaces Giao diện menu chính khi khởi chạy\relax }}{15}{figure.caption.20}%
+\contentsline {figure}{\numberline {3.3}{\ignorespaces Giao diện tạo mới và cấu hình container\relax }}{15}{figure.caption.21}%
+\contentsline {figure}{\numberline {3.4}{\ignorespaces Giao diện danh mục ứng dụng cài đặt sẵn\relax }}{16}{figure.caption.22}%
+\contentsline {figure}{\numberline {3.5}{\ignorespaces Lưu đồ bảy bước cấu hình trong trình hỏi đáp wizard\relax }}{17}{figure.caption.24}%
+\contentsline {figure}{\numberline {3.6}{\ignorespaces Ảnh chụp thực tế lệnh sửa lỗi gõ nhầm, dịch Docker và kiểm tra máy check\relax }}{17}{figure.caption.25}%
+\contentsline {figure}{\numberline {3.7}{\ignorespaces Mô hình vận hành trên Linux, Windows WSL2 và macOS\relax }}{18}{figure.caption.26}%
+\contentsline {figure}{\numberline {3.8}{\ignorespaces Phối hợp tiến trình cha - con khi tạo container\relax }}{19}{figure.caption.27}%
+\contentsline {figure}{\numberline {3.9}{\ignorespaces Luồng chuyển đổi trạng thái trong quản lý vòng đời container\relax }}{21}{figure.caption.28}%
+\contentsline {figure}{\numberline {3.10}{\ignorespaces Hai luồng gia nhập thực thi lệnh và sao chép tệp trong container đang chạy\relax }}{22}{figure.caption.29}%
+\contentsline {figure}{\numberline {3.11}{\ignorespaces Quy trình đóng gói đa kiến trúc bằng lệnh ship\relax }}{23}{figure.caption.30}%
+\contentsline {figure}{\numberline {3.12}{\ignorespaces Kiến trúc thiết lập mạng cầu nối giữa máy chủ và container\relax }}{27}{figure.caption.35}%
+\contentsline {figure}{\numberline {3.13}{\ignorespaces Quy trình tải image từ kho OCI\relax }}{28}{figure.caption.36}%
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {4.1}{\ignorespaces So sánh tốc độ khởi động và RAM khi rảnh trên TV Box\relax }}{33}{figure.caption.39}%
+\addvspace {10\p@ }
