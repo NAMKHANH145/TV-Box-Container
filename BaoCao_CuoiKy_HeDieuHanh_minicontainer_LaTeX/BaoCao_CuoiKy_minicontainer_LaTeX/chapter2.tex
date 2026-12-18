@@ -1,0 +1,180 @@
+%==================================================
+% CHƯƠNG 2
+%==================================================
+\chapter{KHẢO SÁT}
+
+Chương này trình bày kết quả khảo sát phần cứng thiết bị mục tiêu, đo chi phí vận hành của Docker trên
+đó, so sánh các công cụ sẵn có và xác định các yêu cầu thiết kế cho hệ thống.
+
+\section{Thiết bị mục tiêu}
+
+Thiết bị thử nghiệm chính là TV Box dùng SoC Amlogic S905W, cài Ubuntu bản Armbian như Hình~\ref{fig:tvbox}.
+Nhóm kiểm tra cấu hình phần cứng cùng các tính năng được bật trong nhân Linux đang cài trên máy, kết quả
+và tác động đến thiết kế được tổng hợp ở Bảng~\ref{tab:hardware}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.62\textwidth]{images/tvbox.png}
+    \caption{Thiết bị TV Box Amlogic S905W}
+    \label{fig:tvbox}
+\end{figure}
+
+Ba đặc điểm tác động mạnh nhất tới thiết kế gồm việc máy không bật bộ nhớ hoán đổi swap nên tầng quản lý
+phải dùng ít RAM nhất có thể, hệ thống chỉ bật cgroup v2 và nhân không hỗ trợ giới hạn dung lượng theo thư
+mục ext4 project quota.
+
+\begin{table}[H]
+    \centering
+    \caption{Thông số phần cứng và nhân trên TV Box}
+    \label{tab:hardware}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{2.1cm}L{4.05cm}L{3.05cm}Z@{}}
+        \toprule
+        \textbf{Hạng mục} & \textbf{Thông số} & \textbf{Trạng thái} & \textbf{Ảnh hưởng đến thiết kế}\\
+        \midrule
+        CPU & Amlogic S905W, 4 nhân Cortex-A53 ARMv8 & \SIrange{100}{1200}{\mega\hertz} & Đủ cho dịch vụ nhỏ, lớp chạy phải rất nhẹ\\
+        RAM & \SI{1848204}{\kilo\byte}, khoảng \SI{1.8}{\giga\byte} & Không có swap & Vượt RAM gọi OOM-killer ngay, cần tiết kiệm từng MB\\
+        Lưu trữ & eMMC \SI{16}{\giga\byte}, ext4 & Còn trống $\sim$\SI{7.9}{\giga\byte} & Hỗ trợ chế độ chỉ đọc giảm mòn eMMC, image gọn\\
+        Hệ điều hành & Ubuntu 26.04 LTS, nhân 6.18.38-meson64 & Nhân lược bỏ mô-đun & Không nạp thêm mô-đun, bám theo nhân sẵn có\\
+        Namespace & Đủ 6 loại cần dùng & Hỗ trợ & Dùng 5 loại mặc định, thêm net khi cách ly mạng\\
+        Cgroup & Chỉ có cgroup v2 & Không có v1 & Viết bộ điều khiển riêng cho giao diện cgroup v2\\
+        Bảo mật & Seccomp-BPF, userns & Hỗ trợ & Lọc lời gọi hệ thống, ánh xạ root sang nobody\\
+        Hạn mức đĩa & ext4 project quota & Không hỗ trợ & Giám sát dung lượng ở không gian người dùng\\
+        Biên dịch & gcc, make & Không có trên máy & Biên dịch chéo với musl trên máy tính khác\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Chi phí của Docker trên thiết bị}
+
+Để có mốc đối chiếu thực tế, nhóm cài đặt Docker trên chính chiếc TV Box này và đo mức sử dụng tài nguyên
+khi chưa khởi chạy container nào như Bảng~\ref{tab:docker_baseline}.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Chi phí vận hành của Docker trên TV Box}
+    \label{tab:docker_baseline}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{4.1cm}L{3.1cm}Z@{}}
+        \toprule
+        \textbf{Chỉ số} & \textbf{Giá trị đo} & \textbf{Tác động đến thiết bị}\\
+        \midrule
+        Tiến trình dockerd & \SI{131}{\mega\byte} RAM & Duy trì máy chủ API thường trực\\
+        Tiến trình containerd & \SI{82}{\mega\byte} RAM & Quản lý vòng đời container\\
+        Tổng RAM khi rảnh & \SI{213}{\mega\byte}, khoảng 12\% & Mất hơn 1/10 bộ nhớ ngay khi khởi động máy\\
+        Số tiến trình nền & 2-3 & Đánh thức CPU định kỳ dù không có tác vụ\\
+        Khởi động container & \SI{2.076}{\second} & Đi qua chuỗi CLI $\rightarrow$ dockerd $\rightarrow$ containerd $\rightarrow$ runc\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Mức \SI{213}{\mega\byte} là chi phí cố định mà thiết bị phải dành riêng cho tầng quản lý kể cả khi chỉ
+chạy một container vài MB. Thời gian khởi động hơn \SI{2}{\second} chủ yếu phát sinh từ việc chuyển tiếp
+yêu cầu qua nhiều tiến trình trung gian.
+
+\section{Các giải pháp sẵn có}
+
+Nhóm rà soát các công cụ container phổ biến hiện nay để xem có giải pháp nào đáp ứng sẵn bài toán hay không
+như Bảng~\ref{tab:existing}. Trong bảng này, chỉ Docker được cài đặt và đo trực tiếp trên TV Box. Các công
+cụ còn lại được đánh giá dựa trên kiến trúc và yêu cầu cài đặt do từng dự án công bố.
+
+\begin{table}[htbp]
+    \centering
+    \caption{So sánh các giải pháp container phổ biến}
+    \label{tab:existing}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{2.7cm}L{4.8cm}Z@{}}
+        \toprule
+        \textbf{Công cụ} & \textbf{Kiến trúc} & \textbf{Trở ngại với thiết bị khảo sát}\\
+        \midrule
+        Docker & Dịch vụ nền dockerd + containerd & Đã đo: $\sim$\SI{213}{\mega\byte} RAM rảnh, khởi động $\sim$\SI{2}{\second} ở Bảng~\ref{tab:docker_baseline}\\
+        Podman & Không dịch vụ nền, cần runc hoặc crun và nhiều gói phụ trợ như conmon, mạng & Nhiều thành phần phụ thuộc phải cài đặt và duy trì\\
+        LXC/LXD & Container hệ thống dạng cả hệ điều hành thu nhỏ & Nặng, không phù hợp chạy từng ứng dụng riêng lẻ\\
+        K3s, MicroK8s & Kubernetes rút gọn & Yêu cầu tài nguyên vượt khả năng thiết bị\\
+        runc, crun, youki & Lớp thực thi mức thấp chuẩn OCI \cite{oci} & Chỉ tạo container, thiếu quản lý image, mạng, vòng đời\\
+        gVisor, Kata & Nhân giả lập hoặc máy ảo nhỏ & Chi phí hiệu năng và bộ nhớ lớn\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Bảng trên cho thấy các công cụ đầy đủ tính năng thường nặng do có dịch vụ nền hoặc nhiều thành phần phụ
+thuộc, trong khi các lớp thực thi mức thấp lại thiếu phần quản lý vòng đời, mạng và image nên vẫn cần một tầng
+điều phối bên trên. Mục tiêu của đề tài là lấp khoảng trống này bằng một công cụ gọn nhẹ tương đương lớp
+chạy mức thấp nhưng tự quản lý được vòng đời và image mà không cần dịch vụ nền.
+
+\section{Hệ thống tệp gốc và hỗ trợ image}
+
+Giống như Docker tách riêng cây thư mục cho mỗi container thông qua lớp phủ OverlayFS, minicontainer
+không cho ứng dụng chạy trực tiếp trên thư mục gốc của máy chủ mà cấp cho mỗi container một hệ thống
+tệp gốc tách biệt. Thiết kế này xuất phát từ bốn lý do:
+\begin{itemize}[leftmargin=1.2cm]
+    \item \textbf{Bảo vệ hệ thống tệp máy chủ:} Nếu dùng chung thư mục gốc với hệ điều hành Armbian trên TV Box,
+          tiến trình trong container có thể đọc hoặc ghi đè lên các tệp cấu hình, nhật ký và thư viện hệ
+          thống, làm ảnh hưởng đến toàn thiết bị.
+    \item \textbf{Tránh xung đột phiên bản thư viện:} Các ứng dụng yêu cầu môi trường phụ thuộc khác nhau
+          như Python kèm PyTorch dùng glibc, dịch vụ nhẹ dùng Alpine với musl, hay các phiên bản Node.js và
+          Java riêng biệt. Do không thể cài đồng thời các bộ thư viện xung đột vào cùng một thư mục gốc của
+          máy chủ, việc tách rootfs riêng giúp mỗi container mang theo đúng bộ thư viện tương thích của mình.
+    \item \textbf{Kiểm soát quyền ghi và dung lượng đĩa trên thiết bị nhúng:} Trên TV Box dùng eMMC và thiếu ext4
+          project quota, việc tách rootfs riêng cho phép gắn lại thư mục gốc từng container ở chế độ chỉ
+          đọc để giảm hao mòn flash và đo phần dung lượng tăng thêm của riêng container mà không ảnh hưởng
+          tới phân vùng gốc máy chủ.
+    \item \textbf{Hỗ trợ chuyển đổi đa kiến trúc CPU:} Khi rootfs của container tách bạch khỏi hệ điều hành máy chủ,
+          công cụ có thể tách phần nền theo từng loại CPU và giữ nguyên phần tệp ứng dụng khi đóng gói
+          chuyển sang máy có vi xử lý khác.
+\end{itemize}
+
+Sau khi xác định mỗi container cần một rootfs riêng, vấn đề tiếp theo là lựa chọn nguồn cung cấp rootfs. Ở
+giai đoạn đầu, minicontainer sử dụng các thư mục rootfs do nhóm tự tạo bằng Buildroot \cite{buildroot} có
+kích thước từ \SI{1.3}{\mega\byte} đến \SI{22.2}{\mega\byte}. Tuy gọn nhẹ và không cần kết nối mạng,
+cách này bộc lộ ba hạn chế khi triển khai thực tế:
+\begin{itemize}[leftmargin=1.2cm]
+    \item Phần lớn phần mềm phổ biến đã có sẵn dạng image trên Docker Hub nên việc tự biên dịch lại từng gói
+          bằng Buildroot rất tốn thời gian.
+    \item Nhiều thư viện Python như PyTorch hay TensorFlow chỉ phát hành gói biên dịch sẵn cho glibc, không
+          hỗ trợ musl nên khó tích hợp vào môi trường Buildroot tối giản.
+    \item Người dùng phổ thông không quen cấu hình và xây dựng rootfs bằng Buildroot.
+\end{itemize}
+
+Về bản chất, mỗi image OCI trên kho trực tuyến chính là một cây thư mục rootfs của một bản phân phối
+Linux chia thành nhiều lớp nén kèm tệp cấu hình ghi lệnh mặc định và biến môi trường. Bản thân image không
+mang nhân hệ điều hành mà dùng chung nhân của thiết bị. Nhóm chọn hỗ trợ đồng thời cả hai nguồn rootfs: thư
+mục rootfs trực tiếp cho môi trường ngoại tuyến hoặc tối giản và image OCI cho nhu cầu chạy phần mềm có sẵn,
+kèm danh mục chọn lọc các image đã kiểm thử cùng mức RAM khuyến nghị để hạn chế rủi ro chọn nhầm gói quá
+nặng như trình bày ở Mục~\ref{sec:images}.
+
+\section{Yêu cầu thiết kế}
+
+Từ các kết quả khảo sát phần cứng, chi phí của Docker, khoảng trống của các giải pháp hiện có và nhu cầu
+sử dụng rootfs ở trên, nhóm xác định bảy yêu cầu thiết kế cụ thể kèm tiêu chí định lượng làm cơ sở đối
+chiếu kiểm chứng ở Chương~4:
+
+\begin{enumerate}[leftmargin=1.2cm]
+    \item \textbf{Không dùng dịch vụ nền:} Không duy trì tiến trình quản lý thường trực nhằm tiết kiệm RAM
+          hạn chế của TV Box. Khi không có container chạy, mức tiêu thụ phải bằng \SI{0}{\mega\byte} RAM và
+          0 tiến trình, tiến trình giám sát lúc vận hành dùng dưới \SI{1}{\mega\byte} bộ nhớ vật lý và dọn
+          sạch toàn bộ nhóm tài nguyên, điểm gắn kết cùng tệp trạng thái ngay sau khi container dừng.
+    \item \textbf{Khởi động nhanh:} Giao tiếp trực tiếp với nhân Linux để loại bỏ độ trễ qua nhiều tầng
+          trung gian của Docker. Thời gian khởi động lạnh trung vị cho một container tối giản trên TV Box
+          S905W phải đạt dưới \SI{500}{\milli\second} qua phép đo lặp và đối chứng cùng điều kiện.
+    \item \textbf{Cô lập và bảo vệ nhiều lớp:} Tách biệt hoàn toàn các dịch vụ dùng chung thiết bị bằng 5
+          namespace mặc định gồm PID, mount, UTS, IPC, user cùng tuỳ chọn tách riêng mạng hoặc nối qua cầu nối
+          ảo. Chương trình ánh xạ quyền UID 0 trong container về UID 65534 bên ngoài, lược bỏ các quyền đặc
+          biệt thừa và cài bộ lọc Seccomp-BPF chặn các lời gọi hệ thống nguy hiểm.
+    \item \textbf{Kiểm soát tài nguyên và thích ứng với nhân sẵn có:} Áp đặt giới hạn RAM, CPU, số tiến
+          trình và băng thông đĩa qua cgroup v2, buộc dừng tiến trình vượt ngưỡng bộ nhớ và chặn nhân bản
+          tiến trình ồ ạt. Do nhân thiết bị không hỗ trợ giới hạn dung lượng theo thư mục, công cụ bổ sung
+          cơ chế theo dõi ở không gian người dùng và chế độ gắn chỉ đọc để bảo vệ bộ nhớ flash.
+    \item \textbf{Gọn nhẹ và triển khai độc lập:} Biên dịch chéo tĩnh toàn bộ phần mềm thành một tệp thực
+          thi duy nhất không phụ thuộc thư viện động trên máy đích, đạt kích thước dưới \SI{360}{KiB} cho
+          cả bốn kiến trúc CPU mục tiêu.
+    \item \textbf{Hỗ trợ phần mềm có sẵn và chuyển đổi giữa các CPU:} Dùng được cả hệ thống tệp gốc dạng
+          thư mục lẫn image chuẩn OCI có kiểm tra mã băm SHA-256. Khi đóng gói chuyển container sang máy khác
+          kiến trúc CPU, bản đích phải thay đúng thư viện phụ thuộc phần cứng để chạy trực tiếp không giả lập,
+          không sót tệp ELF ngoại lai và cho kết quả chạy khớp với máy nguồn.
+    \item \textbf{Dễ sử dụng và chẩn đoán rõ ràng:} Tích hợp lệnh kiểm tra điều kiện hệ thống kèm câu lệnh
+          gợi ý sửa lỗi cho từng mục thiếu, hỗ trợ thao tác qua menu toàn màn hình, chế độ hỏi đáp từng bước
+          và cú pháp tương thích tập con của Docker, vượt qua toàn bộ kịch bản kiểm thử giao diện trên phần
+          cứng thật.
+\end{enumerate}
+

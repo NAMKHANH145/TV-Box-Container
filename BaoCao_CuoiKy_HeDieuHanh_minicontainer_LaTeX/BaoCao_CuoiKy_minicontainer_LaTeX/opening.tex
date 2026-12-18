@@ -1,0 +1,38 @@
+% =========================================================
+% LỜI NÓI ĐẦU
+% =========================================================
+\chapter*{LỜI NÓI ĐẦU}
+\addcontentsline{toc}{chapter}{LỜI NÓI ĐẦU}
+
+Ngày nay, nhiều thiết bị nhỏ gọn như TV Box cũ hay máy tính nhúng như Jetson Nano, Raspberry Pi thường được
+tận dụng để chạy các dịch vụ như nhà thông minh hoặc máy chủ nội bộ. Khi chạy nhiều ứng dụng trên cùng một thiết bị,
+việc tách riêng từng ứng dụng bằng container giúp hệ thống ổn định hơn và tránh ảnh hưởng chéo khi có lỗi.
+Tuy nhiên, các công cụ phổ biến như Docker thường được thiết kế cho máy tính cá nhân hay máy chủ có cấu hình
+mạnh nên tiêu tốn nhiều bộ nhớ ngay cả khi chưa chạy ứng dụng nào.
+
+Từ bài toán thực tế đó, nhóm xây dựng hệ thống minicontainer với mục tiêu tạo ra một công cụ chạy container gọn nhẹ
+cho thiết bị tài nguyên hạn chế. Thay vì duy trì một dịch vụ quản lý chạy nền liên tục, chương trình làm
+việc trực tiếp với nhân Linux để tạo môi trường độc lập cho ứng dụng rồi tự kết thúc ngay khi xong việc. Bên cạnh
+phần lõi khởi chạy và quản lý vòng đời container, hệ thống còn hỗ trợ tải các image ứng dụng có sẵn từ kho
+trực tuyến, cho phép đóng gói lại container để chuyển sang thiết bị dùng kiến trúc CPU khác mà không cần giả lập,
+đồng thời tích hợp menu tương tác ngay trên màn hình dòng lệnh để thao tác thuận tiện hơn.
+
+Báo cáo được trình bày trong 5 chương:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Chương 1 - Tổng quan đề tài:} Nêu bối cảnh, các kiến thức nền tảng về container trong nhân Linux,
+          vấn đề cần giải quyết và định hướng giải pháp.
+    \item \textbf{Chương 2 - Khảo sát:} Đánh giá phần cứng TV Box, đo mức tiêu thụ của Docker trên thiết bị thật
+          làm căn cứ đề ra các yêu cầu thiết kế.
+    \item \textbf{Chương 3 - Kiến trúc và thiết kế hệ thống:} Trình bày cấu trúc chương trình và cách tổ chức từng
+          chức năng đáp ứng các yêu cầu đặt ra.
+    \item \textbf{Chương 4 - Kết quả và đánh giá:} Tổng hợp số liệu đo đạc, kết quả chạy thử trên thiết bị thật và
+          những vấn đề gặp phải trong quá trình thực hiện.
+    \item \textbf{Chương 5 - Kết luận:} Tổng kết kết quả đạt được, nêu hạn chế
+          và hướng phát triển.
+\end{itemize}
+
+Nhóm 4 chúng em xin gửi lời cảm ơn sâu sắc đến TS. Phạm Doãn Tĩnh đã tận tình giảng dạy và hướng dẫn nhóm trong suốt quá trình
+thực hiện đề tài. Do thời gian và điều kiện thử nghiệm còn hạn chế, báo cáo khó tránh khỏi thiếu sót, nhóm rất
+mong nhận được những đóng góp quý báu từ thầy.
+
+

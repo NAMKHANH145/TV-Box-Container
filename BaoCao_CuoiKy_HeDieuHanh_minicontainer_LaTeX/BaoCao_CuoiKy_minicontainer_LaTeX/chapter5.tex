@@ -1,0 +1,45 @@
+%==================================================
+% CHƯƠNG 5
+%==================================================
+\chapter{KẾT LUẬN}
+
+Chương này tổng kết các kết quả đạt được của đề tài, đồng thời nêu những hạn chế còn tồn tại và hướng phát
+triển tiếp theo cho công cụ.
+
+\section{Tổng kết kết quả}
+
+Nhóm đã xây dựng và kiểm thử hoàn chỉnh minicontainer phiên bản 2.4.0 viết bằng ngôn ngữ C, biên dịch
+thành một tệp thực thi tĩnh khoảng \SI{320}{KiB}, gọi trực tiếp các cơ chế của nhân Linux thay cho mô hình
+dịch vụ nền thường trực. Khi không có container hoạt động, số tiến trình và lượng RAM quản lý đều bằng 0,
+còn khi đang chạy, tiến trình giám sát ngắn hạn chỉ dùng khoảng \SI{0.5}{\mega\byte} đến
+\SI{0.6}{\mega\byte} bộ nhớ vật lý.
+
+Trên TV Box Amlogic S905W \SI{1.8}{\giga\byte} RAM, hệ thống đáp ứng đầy đủ sáu trên bảy yêu cầu thiết kế
+và đạt một phần giới hạn dung lượng đĩa. Thời gian khởi động lạnh đạt trung vị \SI{63}{\milli\second},
+nhanh hơn Docker khoảng 26 lần trong cùng phiên đo đối chứng. Bộ kiểm thử chính đạt chỉ tiêu trên TV Box
+và cho kết quả tương đồng trên máy tính x86\_64 Ubuntu 22.04, máy chủ Fedora Server, macOS qua Lima và
+Windows 11 qua WSL2. Ngoài ra, công cụ chạy được image từ Docker Hub và chuyển ứng dụng nặng qua lại giữa
+hai kiến trúc CPU không cần giả lập trong phạm vi đo đã nêu tại Mục~\ref{sec:validity}.
+
+\section{Hạn chế và hướng phát triển}
+\label{sec:limits_dev}
+
+Thiết kế gọi thẳng nhân và không dùng dịch vụ nền giúp tiết kiệm tài nguyên nhưng vẫn còn các hạn chế sau
+cùng hướng khắc phục tương ứng:
+
+\begin{itemize}[leftmargin=1.2cm]
+    \item Giới hạn dung lượng đĩa hiện dựa vào giám sát định kỳ nên có thể trễ vài giây, cần chuyển sang
+          hạn mức thư mục của hệ thống tệp khi nhân hỗ trợ.
+    \item Chương trình vẫn cần quyền root trên máy chủ và mới ánh xạ một UID nên các image tự chuyển sang
+          tài khoản không phải root bị lỗi khi khởi động. Hướng xử lý là hỗ trợ ánh xạ dải nhiều UID liên tiếp
+          và từng bước uỷ quyền cgroup cho tài khoản thường trên máy chủ.
+    \item Kho image lưu dạng thư mục gộp gây tốn dung lượng chung và mới kiểm tra mã băm SHA-256, có thể
+          cải tiến bằng hệ thống tệp xếp lớp OverlayFS kết hợp xác thực chữ ký số cho image.
+    \item Công cụ chưa bật namespace cgroup và time, chưa có lớp kiểm soát truy cập bắt buộc như AppArmor
+          hay SELinux, đồng thời bộ lọc mặc định chưa chặn tạo namespace mới nên các dịch vụ chạy cố định lâu
+          dài cần bật chế độ lọc nghiêm ngặt.
+    \item Do không duy trì dịch vụ nền, container không tự chạy lại sau khi thiết bị khởi động lại, có thể
+          khắc phục bằng cách cấu hình tự chạy qua dịch vụ khởi tạo của hệ điều hành như systemd.
+    \item Hai kiến trúc armv7l và riscv64 mới kiểm tra ở mức biên dịch tự động, cần kiểm thử bổ sung trực
+          tiếp trên phần cứng thật.
+\end{itemize}

@@ -1,0 +1,235 @@
+%==================================================
+% CHƯƠNG 1
+%==================================================
+\chapter{TỔNG QUAN ĐỀ TÀI}
+
+Chương này trình bày bối cảnh ứng dụng container trên thiết bị biên, các cơ chế của hệ điều hành liên
+quan, bài toán đặt ra, định hướng giải pháp, phạm vi và phương pháp thực hiện của đề tài.
+
+\section{Bối cảnh thiết bị biên}
+
+Theo thống kê của IoT Analytics, số thiết bị IoT kết nối trên toàn cầu đạt khoảng 18,5 tỷ vào năm 2024 và
+dự báo lên tới khoảng 39 tỷ vào năm 2030 \cite{iotanalytics}. Phần lớn trong số này là các thiết bị biên
+có tài nguyên phần cứng hạn chế như bộ định tuyến, gateway IoT, camera IP, TV Box hay máy tính nhúng. Trong
+mô hình tính toán biên, nhiều dịch vụ nhỏ như dịch vụ truyền tin MQTT, bộ thu thập dữ liệu cảm biến hay
+trang quản trị cục bộ được đưa về chạy trực tiếp trên thiết bị nhằm giảm độ trễ và hạn chế phụ thuộc vào
+máy chủ bên ngoài. Khi nhiều tác vụ cùng hoạt động trên một thiết bị, cần có cơ chế cô lập để mỗi dịch vụ
+mang theo thư viện phụ thuộc riêng mà không xung đột hay làm ảnh hưởng sang các dịch vụ còn lại như
+Hình~\ref{fig:container_architecture}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.72\textwidth]{images/1.png}
+    \caption{Mô hình cô lập ứng dụng và thư viện bằng container}
+    \label{fig:container_architecture}
+\end{figure}
+
+\section{Cơ sở lý thuyết}
+\label{sec:theory}
+
+\subsection{Vai trò hệ điều hành và cơ chế thực thi}
+
+Trong kiến trúc hệ điều hành hiện đại \cite{silberschatz,tanenbaum}, nhân hệ điều hành đảm nhận hai vai
+trò chính: cung cấp lớp giao tiếp thống nhất với phần cứng cho ứng dụng và phân phối tài nguyên dùng chung
+như CPU, bộ nhớ, vào ra hay hệ thống tệp kèm cơ chế bảo vệ. Để ngăn chương trình can thiệp trực tiếp vào
+phần cứng hoặc bộ nhớ tiến trình khác, CPU vận hành ở hai chế độ là chế độ người dùng và chế độ nhân. Mọi
+yêu cầu đặc quyền của ứng dụng đều phải đi qua lời gọi hệ thống.
+
+Khác với máy ảo phải thông qua phần mềm giả lập phần cứng để chạy một nhân hệ điều hành riêng, container
+dùng chung nhân Linux với máy chủ \cite{kerrisk}. Các ứng dụng bên trong container thực chất vẫn là tiến
+trình Linux bình thường, được quản lý bằng cấu trúc task\_struct trong nhân, khởi tạo qua clone hay fork,
+nạp chương trình qua exec, thu hồi qua wait và do bộ lập lịch của nhân máy chủ điều phối.
+
+Sự khác biệt của container đến từ việc kết hợp đồng thời ba nhóm cơ chế sẵn có trong nhân Linux để kiểm
+soát tiến trình:
+\begin{itemize}[leftmargin=1.2cm]
+    \item \textbf{Quản lý tiến trình và hệ thống tệp:} Dùng namespace và thao tác gắn kết mount để tách biệt bảng
+          tiến trình, cây thư mục gốc, hệ thống tệp chuyên dụng như /proc và tmpfs cùng quyền truy cập tệp.
+    \item \textbf{Lập lịch CPU và quản lý bộ nhớ:} Dùng cgroup v2 để giới hạn thời gian CPU theo chu kỳ trên bộ lập
+          lịch và đặt ngưỡng bộ nhớ.
+    \item \textbf{Bảo vệ hệ thống:} Kết hợp ánh xạ định danh người dùng, lược bỏ đặc quyền root và lọc lời gọi hệ
+          thống tại ranh giới chế độ người dùng và chế độ nhân.
+\end{itemize}
+
+\subsection{Namespace}
+
+Namespace là cơ chế cô lập tài nguyên toàn cục của hệ thống sao cho mỗi nhóm tiến trình thuộc cùng một
+namespace chỉ nhìn thấy bản sao riêng của tài nguyên đó \cite{man_namespaces}. Nhân Linux hỗ trợ tám
+loại namespace gồm mount, UTS, IPC, PID, network, user, cgroup và time. Namespace mới được tạo khi gọi
+clone hoặc unshare với cờ tương ứng, còn tiến trình khác có thể gia nhập namespace đang tồn tại bằng
+setns. Trong một PID namespace mới, tiến trình đầu tiên mang PID 1 và giữ vai trò init: thu dọn tiến trình
+con mồ côi, và khi tiến trình này kết thúc thì toàn bộ tiến trình bên trong đều dừng theo.
+
+\subsection{User namespace và Capabilities}
+
+User namespace cho phép ánh xạ định danh người dùng UID và nhóm GID giữa bên trong và bên ngoài container,
+nhờ đó tiến trình có thể giữ quyền root với UID 0 trong container nhưng vẫn tương ứng với tài khoản không
+đặc quyền trên máy chủ. Song song với đó, quyền hạn toàn cục của root trong Linux được chia nhỏ thành khoảng
+bốn mươi capabilities độc lập như CAP\_SYS\_ADMIN hay CAP\_SYS\_CHROOT \cite{capabilities}. Lược bỏ các
+capabilities không cần thiết giúp giới hạn tiến trình ở mức đặc quyền tối thiểu.
+
+\subsection{Cgroup v2}
+
+Control group gom các tiến trình thành nhóm để nhân theo dõi và giới hạn mức sử dụng tài nguyên
+\cite{cgroupv2}. Từ phiên bản 2, mọi bộ điều khiển như memory, cpu, pids hay io đều được tổ chức trên một
+cây phân cấp duy nhất gắn tại /sys/fs/cgroup, mỗi nhóm tương ứng một thư mục và từng hạn mức là một tệp
+cấu hình. Từ nhân 5.14 trở đi, ghi 1 vào cgroup.kill cho phép kết thúc đồng bộ mọi tiến trình trong nhóm.
+
+\subsection{Seccomp-BPF}
+
+Seccomp-BPF cho phép tiến trình nạp vào nhân một chương trình lọc viết bằng tập lệnh BPF trước khi thực thi
+ứng dụng \cite{seccomp}. Với mỗi lời gọi hệ thống phát sinh từ chế độ người dùng, nhân đưa mã lời gọi và mã
+kiến trúc CPU qua bộ lọc để quyết định cho phép, trả mã lỗi hay kết thúc tiến trình. Bộ lọc được kế thừa
+qua fork và execve và không thể gỡ bỏ sau khi đã nạp.
+
+\subsection{Chuẩn đóng gói OCI}
+
+Chuẩn OCI quy định cấu trúc đóng gói và phân phối image container \cite{oci,ocidist}. Một image gồm bảng
+kê khai manifest liệt kê danh sách các lớp, từng lớp là tệp tar nén lưu các thay đổi so với lớp trước, kèm
+tệp cấu hình ghi lệnh mặc định, biến môi trường và thư mục làm việc. Mỗi thành phần đều gắn mã băm SHA-256
+để kiểm tra tính toàn vẹn sau khi tải về.
+
+\section{Đặt vấn đề}
+
+Các hệ thống container phổ biến hiện nay như Docker được thiết kế chủ yếu cho môi trường nhiều tài nguyên.
+Để chạy một container, yêu cầu thường đi qua nhiều tầng phần mềm gồm công cụ dòng lệnh, dịch vụ nền quản lý
+thường trực, trình quản lý vòng đời và lớp thực thi mức thấp \cite{dockerarch}. Mô hình này mang lại hệ sinh
+thái đầy đủ nhưng đòi hỏi duy trì các tiến trình dịch vụ nền liên tục ngay cả khi hệ thống không chạy
+container nào.
+
+Trên các thiết bị nhúng có tài nguyên hạn chế, chi phí bộ nhớ cố định của dịch vụ nền cùng độ trễ truyền
+yêu cầu qua nhiều tầng trở thành rào cản lớn. Ngược lại, các lớp thực thi mức thấp như runc tuy gọn nhẹ
+nhưng chỉ phụ trách chạy đơn lẻ từng container, thiếu chức năng quản lý image, thiết lập mạng, giám sát tài
+nguyên hoàn chỉnh hay chuyển đổi ứng dụng giữa các kiến trúc CPU khác nhau.
+
+Do đó, bài toán đặt ra là làm thế nào xây dựng được một công cụ chạy container không dùng dịch vụ nền, giao
+tiếp trực tiếp với các cơ chế sẵn có của nhân Linux để giảm tối đa chi phí tài nguyên trên thiết bị nhúng,
+nhưng vẫn hỗ trợ đóng gói, thiết lập mạng, bảo vệ an toàn và có giao diện thuận tiện để sử dụng.
+
+\section{Định hướng giải pháp}
+
+Nhóm giải quyết bài toán đặt ra bằng cách loại bỏ hoàn toàn các dịch vụ quản lý trung gian và xây dựng
+minicontainer dưới dạng một tệp thực thi tĩnh viết bằng ngôn ngữ C, gửi trực tiếp các lời gọi hệ thống tới
+nhân Linux. Mỗi khi khởi chạy container, chương trình tạo ra một tiến trình giám sát ngắn hạn cho riêng
+container đó. Khi ứng dụng dừng, tiến trình này thu dọn cgroup, mạng, trạng thái rồi tự thoát.
+Hình~\ref{fig:lifecycle_compare} minh hoạ sự khác biệt ở giai đoạn kết thúc: Docker vẫn giữ dịch vụ nền
+trong bộ nhớ, còn minicontainer trả lại trạng thái 0 tiến trình.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        font=\small,
+        bx/.style={rectangle, draw=black, thick, fill=white, align=center, text width=4.45cm, minimum height=0.95cm, inner sep=4pt},
+        arr/.style={-{Stealth[length=2.2mm]}, thick},
+        ph/.style={draw=black, dashed, inner xsep=10pt, inner ysep=8pt}
+    ]
+        \node[font=\small] at (0, 0.85) {Docker};
+        \node[font=\small] at (7.5, 0.85) {minicontainer};
+        \node[bx] (d1) at (0, -0.3) {Docker CLI gọi API};
+        \node[bx] (d2) at (0, -1.8) {Dịch vụ nền dockerd\\tiếp nhận};
+        \node[bx] (d3) at (0, -3.3) {containerd gọi runc};
+        \node[bx] (m1) at (7.5, -0.3) {Lệnh minicontainer run};
+        \node[bx] (m2) at (7.5, -1.8) {Tiến trình giám sát ngắn hạn gọi thẳng nhân};
+        \draw[arr] (d1) -- (d2); \draw[arr] (d2) -- (d3); \draw[arr] (m1) -- (m2);
+        \node[bx] (d4) at (0, -5.25) {Ứng dụng trong container chạy};
+        \node[bx] (m4) at (7.5, -5.25) {Ứng dụng trong container chạy};
+        \draw[arr] (d3) -- (d4); \draw[arr] (m2) -- (m4);
+        \node[bx] (d5) at (0, -7.2) {Container dừng};
+        \node[bx] (m5) at (7.5, -7.2) {Container dừng};
+        \node[bx, fill=black!12, minimum height=1.4cm] (d6) at (0, -8.95) {dockerd và containerd\\vẫn chạy,\\chiếm RAM khi rảnh};
+        \node[bx, minimum height=1.4cm] (m6) at (7.5, -8.95) {Tiến trình giám sát dọn cgroup, mạng, trạng thái rồi thoát};
+        \draw[arr] (d4) -- (d5); \draw[arr] (m4) -- (m5);
+        \draw[arr] (d5) -- (d6); \draw[arr] (m5) -- (m6);
+        \begin{scope}[on background layer]
+            \node[ph, fit=(d1)(d3)(m1)(m2)] (p1) {};
+            \node[ph, fit=(d4)(m4)] (p2) {};
+            \node[ph, fit=(d5)(d6)(m5)(m6)] (p3) {};
+        \end{scope}
+        \foreach \pp/\tt in {p1/{1. Cấp phát}, p2/{2. Chạy tác vụ}, p3/{3. Kết thúc\\và thu hồi}}
+            \node[font=\footnotesize, align=center, text=maincolor] at (\pp.center) {\tt};
+    \end{tikzpicture}
+    \caption{Vòng đời container: Docker và minicontainer}
+    \label{fig:lifecycle_compare}
+\end{figure}
+
+Quá trình thiết kế tuân theo bốn nguyên tắc trong Bảng~\ref{tab:principles}.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Nguyên tắc thiết kế minicontainer}
+    \label{tab:principles}
+    \small
+    \begin{tabularx}{\textwidth}{@{}C{0.6cm}L{3.8cm}Z@{}}
+        \toprule
+        \textbf{TT} & \textbf{Nguyên tắc} & \textbf{Nội dung}\\
+        \midrule
+        1 & Không dịch vụ nền & Không có tiến trình quản lý chạy thường trực, khi không có container, công cụ không chiếm RAM và CPU.\\
+        2 & Gọi thẳng lời gọi hệ thống & Dùng trực tiếp clone, mount, chroot, cgroupfs, prctl và execvp, không qua runc hay containerd.\\
+        3 & Một tệp thực thi duy nhất & Biên dịch tĩnh với thư viện musl \cite{musl}, chép sang thiết bị là chạy được ngay, không cần cài thư viện ngoài.\\
+        4 & Đo đạc trên máy thật & Mọi kết luận về hiệu năng và chức năng đều gắn với số liệu hoặc kịch bản kiểm thử trên phần cứng thật.\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Phạm vi và đối tượng sử dụng}
+
+Bảng~\ref{tab:target} tóm tắt phạm vi và đối tượng sử dụng của hệ thống.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Phạm vi và đối tượng sử dụng}
+    \label{tab:target}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{3.3cm}Z@{}}
+        \toprule
+        \textbf{Hạng mục} & \textbf{Phạm vi áp dụng}\\
+        \midrule
+        Thiết bị mục tiêu &
+            \textbullet~Thiết bị chính: TV Box dùng chip Amlogic hoặc Allwinner, máy tính nhúng như Raspberry Pi hay Orange Pi có 1-2 GB RAM.\newline
+            \textbullet~Môi trường bổ trợ: máy Linux x86\_64, Windows qua WSL2 và macOS qua máy ảo Linux.\\
+        \addlinespace[4pt]
+        Đối tượng sử dụng &
+            \textbullet~Người vận hành thiết bị biên cần chạy nhiều dịch vụ nhỏ tách biệt.\newline
+            \textbullet~Sinh viên và lập trình viên thực hành cô lập tiến trình, thử nghiệm ứng dụng qua menu tương tác hoặc dòng lệnh.\\
+        \addlinespace[4pt]
+        Ứng dụng trọng tâm &
+            \textbullet~Dịch vụ IoT nội bộ như trung chuyển MQTT, thu thập dữ liệu cảm biến và dịch vụ web nhẹ có ánh xạ cổng.\newline
+            \textbullet~Chạy phần mềm có sẵn từ Docker Hub như Python, Node.js, Go, Java kèm giới hạn RAM và CPU.\newline
+            \textbullet~Đóng gói container đang chạy để chuyển sang máy khác kiến trúc CPU mà không cần giả lập.\\
+        \addlinespace[4pt]
+        Ngoài phạm vi &
+            \textbullet~Điều phối cụm nhiều máy như Kubernetes, Docker Swarm hay Docker Compose.\newline
+            \textbullet~Khởi chạy bằng tài khoản người dùng thường: chương trình vẫn cần quyền root trên máy chủ để tạo cgroup, gắn hệ thống tệp và dựng cầu nối mạng, chỉ ánh xạ sang tài khoản không đặc quyền bên trong container.\newline
+            \textbullet~Giả lập CPU khác kiến trúc bằng QEMU hoặc chạy container Windows.\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Phương pháp thực hiện}
+
+Do thiết bị nhúng không cài sẵn trình biên dịch, mã nguồn được biên dịch chéo bằng công cụ musl trên máy
+tính cá nhân và GitHub Actions cho bốn kiến trúc CPU gồm x86\_64, aarch64, armv7l và riscv64, sau đó triển
+khai lên phần cứng thật để đo đạc. Mỗi tính năng được phát triển lặp theo năm bước như Hình~\ref{fig:method}
+và lưu kết quả kiểm chứng trong kho mã nguồn GitHub của dự án \cite{repo}.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        box/.style={rectangle, draw=black, thick, fill=white, align=center,
+                    minimum height=1.2cm, text width=2.65cm, font=\small},
+        arr/.style={-{Stealth[length=2.2mm]}, thick, black}
+    ]
+        \node[box] (a) {1. Khảo sát\\phần cứng, nhân};
+        \node[box, right=0.45cm of a] (b) {2. Thử nghiệm\\từng cơ chế};
+        \node[box, right=0.45cm of b] (c) {3. Xây dựng\\chức năng};
+        \node[box, right=0.45cm of c] (d) {4. Kiểm thử\\trên máy thật};
+        \node[box, below=0.8cm of c, text width=4cm] (e) {5. Ghi số liệu vào\\nhật ký kiểm chứng};
+        \draw[arr] (a) -- (b);
+        \draw[arr] (b) -- (c);
+        \draw[arr] (c) -- (d);
+        \draw[arr] (d) |- (e);
+        \draw[arr] (e) -| node[pos=0.25, below, font=\footnotesize]{vòng tiếp theo} (a);
+    \end{tikzpicture}
+    \caption{Quy trình phát triển tính năng}
+    \label{fig:method}
+\end{figure}

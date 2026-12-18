@@ -1,0 +1,101 @@
+\documentclass[12pt, a4paper, oneside]{report}
+\input{settings}
+
+% ===============================================================================
+\begin{document}
+
+% ------------------------- TRANG BÌA -------------------------
+\begin{titlepage}
+    \begin{center}
+        {\Large ĐẠI HỌC BÁCH KHOA HÀ NỘI\par}
+        {\Large\textbf{TRƯỜNG ĐIỆN - ĐIỆN TỬ}\par}
+        \vspace*{18pt}
+        \includegraphics[height=4.2cm]{bk.jpeg}\par
+        \vspace*{28pt}
+        {\LARGE\textbf{BÁO CÁO CUỐI KỲ}\par}
+        \vspace*{6pt}
+        {\LARGE\textbf{MÔN HỌC: HỆ ĐIỀU HÀNH}\par}
+        \vspace*{22pt}
+        {\large\textbf{ĐỀ TÀI}\par}
+        \vspace*{5pt}
+        {\Large\textbf{\color{maincolor}XÂY DỰNG CÔNG CỤ CHẠY CONTAINER NHẸ KHÔNG DỊCH VỤ 
+        NỀN CHO THIẾT BỊ NHÚNG LINUX }\par}
+        \vspace*{36pt}
+
+        \begin{tabular}{@{}r@{\hspace{10pt}}l@{\hspace{14pt}}l@{}}
+            \textbf{Giảng viên hướng dẫn:} & \multicolumn{2}{l}{TS. Phạm Doãn Tĩnh}\\[5pt]
+            \textbf{Lớp:}                  & \multicolumn{2}{l}{ET-TN K68}\\[5pt]
+            \textbf{Nhóm sinh viên:}       & Phạm Minh Tuấn & 20233701\\[3pt]
+                                           & Đặng Nam Khánh & 20233460\\[3pt]
+                                           & Nguyễn Văn Khang & 20233458\\[3pt]
+                                           & Trương Đan Huy & 20233455\\
+        \end{tabular}
+    \end{center}
+
+    \vfill
+    \begin{center}
+        {\large\textbf{Hà Nội, tháng 12 năm 2026}\par}
+    \end{center}
+
+    % Khung viền trang bìa (giữ từ template cũ)
+    \begin{tikzpicture}[remember picture,overlay,inner sep=0,outer sep=0]
+        \draw[blue!80!green,line width=4pt]
+            ([xshift=-1.5cm,yshift=-1.5cm]current page.north east) coordinate (A)--
+            ([xshift=1.5cm,yshift=-1.5cm]current page.north west) coordinate (B)--
+            ([xshift=1.5cm,yshift=1.5cm]current page.south west) coordinate (C)--
+            ([xshift=-1.5cm,yshift=1.5cm]current page.south east) coordinate (D)--cycle;
+        \draw[red!90!black, line width=1.5pt]
+            ([yshift=0.5cm,xshift=-0.5cm]A)--([yshift=0.5cm,xshift=0.5cm]B)--
+            ([yshift=-0.5cm,xshift=0.5cm]B)--([yshift=-0.5cm,xshift=-0.5cm]B)--
+            ([yshift=0.5cm,xshift=-0.5cm]C)--([yshift=0.5cm,xshift=0.5cm]C)--
+            ([yshift=-0.5cm,xshift=0.5cm]C)--([yshift=-0.5cm,xshift=-0.5cm]D)--
+            ([yshift=0.5cm,xshift=-0.5cm]D)--([yshift=0.5cm,xshift=0.5cm]D)--
+            ([yshift=-0.5cm,xshift=0.5cm]A)--([yshift=-0.5cm,xshift=-0.5cm]A)--
+            ([yshift=0.5cm,xshift=-0.5cm]A);
+        \draw[red!90!black, line width=1.5pt]
+            ([yshift=-0.3cm,xshift=0.3cm]A)--([yshift=-0.3cm,xshift=-0.3cm]B)--
+            ([yshift=0.3cm,xshift=-0.3cm]B)--([yshift=0.3cm,xshift=0.3cm]B)--
+            ([yshift=-0.3cm,xshift=0.3cm]C)--([yshift=-0.3cm,xshift=-0.3cm]C)--
+            ([yshift=0.3cm,xshift=-0.3cm]C)--([yshift=0.3cm,xshift=0.3cm]D)--
+            ([yshift=-0.3cm,xshift=0.3cm]D)--([yshift=-0.3cm,xshift=-0.3cm]D)--
+            ([yshift=0.3cm,xshift=-0.3cm]A)--([yshift=0.3cm,xshift=0.3cm]A)--
+            ([yshift=-0.3cm,xshift=0.3cm]A);
+    \end{tikzpicture}
+\end{titlepage}
+
+% ------------------------- PHẦN ĐẦU -------------------------
+\pagenumbering{roman}
+\input{opening}
+\input{summary}
+
+\clearpage
+\tableofcontents
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{DANH MỤC HÌNH VẼ}
+\listoffigures
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{DANH MỤC BẢNG BIỂU}
+\listoftables
+\clearpage
+\input{abbreviations}
+\clearpage
+
+
+% ------------------------- NỘI DUNG -------------------------
+\clearpage
+\pagenumbering{arabic}
+\input{chapter1}
+\input{chapter2}
+\input{chapter3}
+\input{chapter4}
+\input{chapter5}
+
+% ------------------------- TÀI LIỆU THAM KHẢO -------------------------
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{TÀI LIỆU THAM KHẢO}
+\input{references}
+
+\end{document}

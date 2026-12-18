@@ -1,0 +1,461 @@
+%==================================================
+% CHƯƠNG 4
+%==================================================
+\chapter{KẾT QUẢ VÀ ĐÁNH GIÁ}
+
+Chương này trình bày toàn bộ kết quả biên dịch, đo đạc hiệu năng và kiểm chứng chức năng của minicontainer
+phiên bản 2.4.0 trên các phần cứng thật. Nội dung được tổ chức theo tám phần: môi trường đo cùng kết quả
+biên dịch đa kiến trúc, bảng đối chiếu tổng hợp với bảy yêu cầu thiết kế, số liệu hiệu năng và chi phí so
+với Docker, kết quả thực thi giới hạn tài nguyên, chi tiết các bộ kiểm thử chức năng, kết quả kiểm thử độ
+bền, chuyển ứng dụng nặng hai chiều giữa hai kiến trúc CPU, cùng giới hạn phạm vi đánh giá và các sự cố đã
+xử lý.
+
+\section{Môi trường, phương pháp đo}
+
+\subsection{Các thiết bị và môi trường thử nghiệm}
+
+Thiết bị mục tiêu chính của đề tài là TV Box Amlogic S905W kiến trúc aarch64 đã khảo sát ở Chương~2, cài
+nhân Linux 6.18.38-meson64 với \SI{1.8}{\giga\byte} RAM và không bật bộ nhớ hoán đổi. Để kiểm chứng tính
+ổn định và khả năng tương thích đa kiến trúc, phiên bản 2.4.0 được triển khai đồng thời trên năm môi trường
+bổ sung:
+
+\begin{itemize}[leftmargin=1.2cm]
+    \item Máy tính cá nhân x86\_64 chạy Ubuntu 22.04 với nhân 6.8.0 cùng môi trường rootfs
+          Ubuntu 24.04 phục vụ kiểm thử tự động và đóng gói từ x86\_64 sang aarch64.
+    \item Máy chủ Fedora Server 44 kiến trúc x86\_64 nhân 7.2.9 với \SI{7.7}{\giga\byte} RAM, đóng vai trò máy
+          đích kiểm chứng nhận và chạy ứng dụng nặng đóng gói ngược từ TV Box.
+    \item Máy tính nhúng Jetson Nano kiến trúc aarch64 dùng nhân cũ 4.9.337-tegra trên Ubuntu 18.04 với
+          \SI{3.9}{\giga\byte} RAM, không có cgroup v2 và không cài sẵn curl, dùng làm mẫu đối chứng cho máy
+          không đủ chuẩn.
+    \item Máy tính Apple dùng chip Apple Silicon chạy qua máy ảo Linux gọn nhẹ Lima trên nền kiến trúc
+          aarch64 giống TV Box.
+    \item Máy tính Windows 11 chạy tệp thực thi Linux trực tiếp bên trong môi trường WSL2.
+\end{itemize}
+
+\subsection{Kết quả biên dịch chéo và kích thước tệp thực thi}
+\label{sec:build}
+
+Phiên bản 2.4.0 gồm 32 tệp mã nguồn C và 5 tệp tiêu đề với tổng cộng 18.534 dòng mã được biên dịch tĩnh với
+thư viện musl trên bốn kiến trúc CPU. Bảng~\ref{tab:build_sizes} ghi nhận kích thước tệp thực thi thật sau
+biên dịch. Toàn bộ bốn bản phát hành chuẩn musl đều nằm dưới ngưỡng \SI{360}{KiB}. Hai bản biên dịch cục
+bộ bằng Buildroot và thư viện glibc được ghi kèm để tham chiếu tại chỗ và không dùng để đánh giá ngưỡng phát
+hành.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Kích thước tệp thực thi tĩnh trên các bộ công cụ biên dịch}
+    \label{tab:build_sizes}
+    \small
+    \begin{tabularx}{0.74\textwidth}{@{}Z C{3.2cm}@{}}
+        \toprule
+        \textbf{Bộ công cụ và kiến trúc} & \textbf{Kích thước}\\
+        \midrule
+        muslcc aarch64-linux-musl & \SI{325560}{B}\\
+        muslcc x86\_64-linux-musl & \SI{300968}{B}\\
+        muslcc armv7l-linux-musleabihf & \SI{316916}{B}\\
+        muslcc riscv64-linux-musl & \SI{309408}{B}\\
+        Buildroot cục bộ aarch64 & \SI{350072}{B}\\
+        Trình biên dịch gcc với glibc x86\_64 & \SI{1268096}{B}\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Phương pháp và tiêu chí đo đạc}
+
+Mỗi nhóm yêu cầu được kiểm chứng bằng một quy trình đo và bộ kiểm thử tự động có tiêu chí đạt hoặc không
+rõ ràng, lưu trữ sẵn trong kho mã nguồn của dự án để tái lập khi cần:
+
+\begin{itemize}[leftmargin=1.2cm]
+    \item \textbf{Đo độ trễ khởi động và tốc độ ghi đĩa:} Sử dụng quy trình đo hiệu năng tự động lặp lại
+          1000 lần liên tiếp việc tạo và chạy một container tối giản với lệnh thử thoát nhanh /bin/true dưới
+          quyền quản trị, ghi nhận thời gian từng lượt để tính trung bình cùng các phân vị trung vị, P95 và P99
+          với tiêu chí đạt là trung vị dưới \SI{500}{\milli\second}. Phép đối chứng trực tiếp với Docker
+          được tiến hành trong cùng một phiên đo trên TV Box, chạy xen kẽ mỗi bên 20 lượt trên cùng thư
+          mục gốc Alpine để loại trừ sai lệch từ bộ nhớ đệm. Đối với băng thông đĩa, đo thời gian ghi tuần
+          tự \SI{5}{\mega\byte} dữ liệu khi áp đặt hạn mức tốc độ \SI{1}{\mega\byte} mỗi giây.
+    \item \textbf{Đo mức chiếm dụng bộ nhớ và tiến trình nền:} Đếm số tiến trình đang chạy và đọc mức bộ nhớ
+          vật lý RSS của minicontainer ở hai trạng thái gồm lúc hệ thống rảnh không có container nào và lúc
+          tiến trình giám sát của một container đang hoạt động, đối chiếu trực tiếp với các dịch vụ nền của
+          Docker.
+    \item \textbf{Kiểm chứng hiệu lực giới hạn tài nguyên:} Chạy các tải thử nghiệm cố tình vượt ngưỡng gồm
+          xin cấp phát vượt bộ nhớ để kích hoạt OOM-killer, vòng lặp vô hạn chiếm dụng CPU, nhân bản tiến
+          trình ồ ạt vượt mức cho phép và ghi dữ liệu liên tục vượt ngưỡng dung lượng đĩa, sau đó đối chiếu mã
+          thoát của tiến trình và đọc lại thông số thực tế từ hệ thống tệp ảo cgroupfs.
+    \item \textbf{Kiểm thử chức năng cốt lõi trên phần cứng thật và máy chủ Linux:} Chạy bộ kiểm thử tích hợp
+          lõi gồm 167 kịch bản phủ toàn bộ cơ chế cô lập sáu không gian tên, bảo vệ Seccomp-BPF, gắn kết chỉ
+          đọc, mạng cầu nối, dựng image từ Dockerfile, đóng gói đa kiến trúc và vòng đời container, đồng thời
+          xác minh mọi cgroup, điểm gắn kết và tệp trạng thái trở về 0 sau khi kết thúc.
+    \item \textbf{Kiểm thử tương thích thiết bị, tệp đơn lẻ, lớp dịch Docker và giao diện:} Chạy bộ kiểm thử
+          chuyên biệt 14 kịch bản cho gắn thiết bị phần cứng cùng ánh xạ mã GID, gắn tệp đơn lẻ và khoá ghi
+          chỉ đọc bên trong không gian tên người dùng, kết hợp bộ kiểm thử 23 kịch bản xác minh phép dịch cờ
+          từ cú pháp docker run sang run, và bộ kiểm thử 30 kịch bản dùng thiết bị đầu cuối giả lập kiểm tra
+          toàn bộ hướng dẫn, gợi ý lỗi gõ nhầm, tự thoát khi thiếu màn hình và điều hướng menu.
+    \item \textbf{Kiểm thử độ bền, ngắt đột ngột và chuyển ứng dụng nặng đa CPU:} Chạy lặp lại 100 đến
+          6000 chu kỳ tạo, chạy, dừng và xoá container xen kẽ nhiều chế độ cùng 20 lượt gửi tín hiệu ngắt
+          SIGINT liên tiếp để kiểm tra rò rỉ tài nguyên, đồng thời chạy bộ kiểm thử ứng dụng nặng gồm tám
+          bài toán thực tế trên các công nghệ scikit-learn, PyTorch, TensorFlow, ONNX Runtime, Node.js, Go và
+          Java đóng gói hai chiều giữa x86\_64 và aarch64 kèm quét phần đầu toàn bộ tệp nhị phân ELF để xác
+          nhận chạy nguyên bản không dùng giả lập CPU.
+\end{itemize}
+
+\section{Đối chiếu tổng hợp với yêu cầu thiết kế}
+
+Bảng~\ref{tab:kpi} tổng hợp mức độ đáp ứng của phiên bản 2.4.0 đối với bảy yêu cầu thiết kế đặt ra ở
+Chương~2. Sáu yêu cầu đạt đầy đủ theo đúng ngưỡng định lượng đề ra, riêng yêu cầu kiểm soát tài nguyên đạt
+một phần vì giới hạn dung lượng đĩa thực hiện bằng giám sát định kỳ ở không gian người dùng thay cho hạn
+mức cứng trong nhân.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Đối chiếu kết quả đo với bảy yêu cầu thiết kế}
+    \label{tab:kpi}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{4.2cm}Z L{1.75cm}L{1.2cm}@{}}
+        \toprule
+        \textbf{Yêu cầu và chỉ tiêu} & \textbf{Kết quả đo thực tế} & \textbf{Đánh giá} & \textbf{Mục}\\
+        \midrule
+        Không dùng dịch vụ nền, 0 tiến trình rảnh & 0 tiến trình và \SI{0}{\kilo\byte} rảnh trên 3 máy, khi chạy tiến trình giám sát dùng 568 đến \SI{596}{KiB} & Đạt & \ref{sec:perf}\\
+        Khởi động nhanh, trung vị dưới \SI{500}{\milli\second} & TV Box đạt trung vị \SI{63}{\milli\second} và P99 \SI{78}{\milli\second}, đối chứng Docker là \SI{64}{\milli\second} so với \SI{1641}{\milli\second} & Đạt & \ref{sec:perf}\\
+        Cô lập và bảo vệ nhiều lớp & Đủ 5 đến 6 không gian tên, ánh xạ UID 65534, 4 lớp bảo vệ, thử thoát chroot thất bại & Đạt & \ref{sec:functional}\\
+        Kiểm soát tài nguyên và đĩa & 4 giới hạn nhân chính xác, giới hạn đĩa dừng trễ khoảng \SI{3}{\second} ở \SI{1.4}{\mega\byte} & Một phần & \ref{sec:limits}\\
+        Gọn nhẹ, dưới \SI{360}{KiB} tĩnh & aarch64 \SI{325560}{B}, x86\_64 \SI{300968}{B}, armv7l \SI{316916}{B}, riscv64 \SI{309408}{B} & Đạt & \ref{sec:build}\\
+        Đa phần mềm và chuyển CPU & Tải, xây dựng và chạy image, chuyển ứng dụng nặng hai chiều đạt 7/7 và 6/6 với 0 ELF lạ & Đạt & \ref{sec:heavy}\\
+        Dễ sử dụng và chẩn đoán lỗi & Có 3 lệnh khởi đầu, kiểm thử giao diện đạt 30/30 trên TV Box và Laptop & Đạt & \ref{sec:functional}\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Hiệu năng khởi động, bộ nhớ và băng thông đĩa}
+\label{sec:perf}
+
+Hình~\ref{fig:perf} trực quan hoá chênh lệch giữa minicontainer và Docker trên cùng thiết bị TV Box S905W
+ở hai khía cạnh quan trọng của một thiết bị nhúng: độ trễ khởi động một container và mức RAM cố định của tầng
+quản lý khi hệ thống chưa chạy container nào.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}
+        \begin{axis}[
+            name=lat,
+            xbar, width=6.6cm, height=4.1cm,
+            xmin=0, xmax=2350,
+            xtick={0,1000,2000},
+            xlabel={Thời gian tính bằng ms},
+            symbolic y coords={minicontainer, Docker},
+            ytick=data, y tick label style={font=\small},
+            nodes near coords, nodes near coords align={horizontal},
+            every node near coord/.append style={font=\footnotesize, anchor=west},
+            point meta=explicit symbolic,
+            bar width=14pt, enlarge y limits=0.5,
+            title={\small Thời gian khởi động trung vị},
+            axis x line*=bottom, axis y line*=left,
+            scaled x ticks=false,
+        ]
+            \addplot[fill=black!25, draw=black] coordinates
+                {(64,minicontainer) [\SI{64}{\milli\second}] (1641,Docker) [\SI{1641}{\milli\second}]};
+        \end{axis}
+        \begin{axis}[
+            at={(lat.east)}, anchor=west, xshift=1.9cm,
+            xbar, width=6.6cm, height=4.1cm,
+            xmin=0, xmax=300,
+            xtick={0,100,200,300},
+            xlabel={RAM tính bằng MB},
+            symbolic y coords={minicontainer, Docker},
+            ytick=data, yticklabels={},
+            nodes near coords, nodes near coords align={horizontal},
+            every node near coord/.append style={font=\footnotesize, anchor=west},
+            point meta=explicit symbolic,
+            bar width=14pt, enlarge y limits=0.5,
+            title={\small RAM tầng quản lý khi rảnh},
+            axis x line*=bottom, axis y line*=left,
+        ]
+            \addplot[fill=white, draw=black] coordinates
+                {(0,minicontainer) [\SI{0}{\mega\byte}] (213,Docker) [\SI{213}{\mega\byte}]};
+        \end{axis}
+    \end{tikzpicture}
+    \caption{So sánh tốc độ khởi động và RAM khi rảnh trên TV Box}
+    \label{fig:perf}
+\end{figure}
+
+Bảng~\ref{tab:bench_docker} và Bảng~\ref{tab:bench} trình bày chi tiết số liệu khởi động đối chứng 20 lượt
+cùng phép đo mở rộng 1000 lượt trên ba máy của phiên bản 2.4.0.
+
+\begin{table}[htbp]
+    \centering
+    \caption{So sánh thời gian khởi động với Docker qua 20 lượt chạy xen kẽ}
+    \label{tab:bench_docker}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{4.5cm}Z Z@{}}
+        \toprule
+        \textbf{Thiết bị đo} & \textbf{minicontainer, trung vị / P95} & \textbf{Docker, trung vị / P95}\\
+        \midrule
+        TV Box S905W, aarch64 & \SI{64}{\milli\second} / \SI{77}{\milli\second} & \SI{1641}{\milli\second} / \SI{1743}{\milli\second}\\
+        Laptop Ubuntu, x86\_64 & \SI{2}{\milli\second} / \SI{5}{\milli\second} & \SI{568}{\milli\second} / \SI{593}{\milli\second}\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Thời gian khởi động qua 1000 lượt chạy ở phiên bản 2.4.0}
+    \label{tab:bench}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{4.6cm}C{1.9cm}C{1.9cm}C{1.9cm}Z@{}}
+        \toprule
+        \textbf{Thiết bị đo} & \textbf{Trung vị} & \textbf{P95} & \textbf{P99} & \textbf{Trung bình mỗi lượt}\\
+        \midrule
+        TV Box S905W, aarch64 & \SI{63}{\milli\second} & \SI{73}{\milli\second} & \SI{78}{\milli\second} & \SI{16399}{\micro\second}\\
+        Máy chủ Fedora, x86\_64 & \SI{19}{\milli\second} & \SI{24}{\milli\second} & \SI{26}{\milli\second} & \SI{7032}{\micro\second}\\
+        Laptop Ubuntu, x86\_64 & \SI{3}{\milli\second} & \SI{5}{\milli\second} & \SI{6}{\milli\second} & \SI{2381}{\micro\second}\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Trong cùng phiên đo đối chứng trên TV Box, minicontainer khởi động nhanh hơn Docker khoảng 26 lần, đạt
+\SI{64}{\milli\second} so với \SI{1641}{\milli\second}. Khi đo lại phiên bản 2.4.0 với 1000 lượt chạy,
+giá trị trung vị vẫn giữ ổn định ở \SI{63}{\milli\second} và chênh lệch giữa phân vị P99 với trung vị chỉ
+khoảng \SI{15}{\milli\second}, cho thấy việc bổ sung kho image, đóng gói đa kiến trúc và giao diện menu không
+làm chậm đường thực thi chính. Chênh lệch lớn so với Docker bắt nguồn từ việc bỏ qua hoàn toàn chuỗi dịch
+vụ trung gian để gọi thẳng vào nhân và thư mục gốc đã gộp sẵn.
+
+Về bộ nhớ, khi không có container chạy, cả ba máy đo đều ghi nhận \SI{0}{\kilo\byte} và 0 tiến trình quản
+lý, so với \SI{213}{\mega\byte} cố định của Docker chiếm xấp xỉ 12\% RAM TV Box. Khi có container chạy nền
+hoặc nặng đang hoạt động, tiến trình giám sát của minicontainer chỉ tiêu thụ từ \SI{568}{KiB} đến
+\SI{596}{KiB} bộ nhớ vật lý.
+
+\section{Kiểm chứng giới hạn tài nguyên}
+\label{sec:limits}
+
+Bảng~\ref{tab:cgroup_results} tổng hợp kết quả chạy các bài thử cố tình vượt ngưỡng tài nguyên. Các ngưỡng
+vượt chi tiết ban đầu được đo trên phiên bản 1.5.x. Sang phiên bản 2.4.0, bài đo băng thông đĩa được thực
+hiện lại kỹ lưỡng, đồng thời toàn bộ bốn giới hạn trong nhân tiếp tục được kiểm chứng tự động.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Kết quả kiểm chứng năm giới hạn tài nguyên}
+    \label{tab:cgroup_results}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{2.8cm}L{4.8cm}Z@{}}
+        \toprule
+        \textbf{Tài nguyên} & \textbf{Kịch bản thử vượt ngưỡng} & \textbf{Kết quả ghi nhận}\\
+        \midrule
+        Bộ nhớ & Giới hạn \SI{30}{\mega\byte}, cấp phát \SI{50}{\mega\byte} & Bị cơ chế hết bộ nhớ OOM-killer dừng xử lý, máy chủ ổn định\\
+        CPU & Giới hạn 20\%, chạy vòng lặp vô hạn & Tỉ lệ dùng đo được xấp xỉ 20\% một nhân CPU\\
+        Số tiến trình & Giới hạn 16, chạy kịch bản nhân bản ồ ạt & Bị từ chối tạo thêm tiến trình tại ngưỡng, máy an toàn\\
+        Băng thông đĩa & Giới hạn \SI{1}{\mega\byte/\second}, ghi \SI{5}{\mega\byte} & Hoàn tất sau \SI{5.062}{\second} ở bản 2.4.0, khớp hạn mức\\
+        Dung lượng đĩa & Giới hạn \SI{1}{\mega\byte}, ghi liên tục & Dừng sau khoảng \SI{3}{\second} ở mức khoảng \SI{1.4}{\mega\byte}\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Bốn giới hạn thực thi trực tiếp trong cây cgroup v2 đều bám sát ngưỡng cấu hình. Riêng giới hạn dung lượng
+đĩa thực hiện ở không gian người dùng nên có độ trễ dừng phù hợp với ước lượng trong Công
+thức~\ref{eq:disk_overshoot}: ở tốc độ ghi đo được khoảng \SI{0.47}{\mega\byte/\second} và chu kỳ kiểm tra
+\SI{1}{\second}, cận trên phần vượt xấp xỉ \SI{0.47}{\mega\byte} bao phủ hoàn toàn mức vượt thực tế là
+\SI{0.4}{\mega\byte}. Khi chạy cùng bài thử giới hạn RAM \SI{32}{\mega\byte} trên hai cấu hình nhân khác
+nhau, laptop có bật bộ nhớ hoán đổi giữ được phần bộ nhớ vật lý trong hạn mức \SI{32}{\mega\byte} và đẩy
+phần dư ra đĩa, trong khi TV Box không có bộ nhớ hoán đổi lập tức kích hoạt cơ chế dừng tiến trình với mã
+thoát 137 tương ứng tín hiệu SIGKILL.
+
+\section{Các bộ kiểm thử chức năng, tương thích và giao diện}
+\label{sec:functional}
+
+Toàn bộ phần mềm được kiểm chứng chéo qua bốn bộ kiểm thử tự động riêng biệt cùng phép thử phần cứng
+thiếu chuẩn trên Jetson Nano. Bảng~\ref{tab:multidevice} tổng hợp bức tranh kết quả trên sáu môi trường
+thật trước khi phân tích chi tiết từng bộ kiểm thử về mục tiêu, cách thử, nơi chạy, kết quả và kết luận.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Tổng hợp kết quả các bộ kiểm thử theo thiết bị}
+    \label{tab:multidevice}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{2.8cm}L{6.2cm}Z@{}}
+        \toprule
+        \textbf{Thiết bị} & \textbf{Kết quả đạt / lỗi / bỏ qua} & \textbf{Trạng thái và ghi chú}\\
+        \midrule
+        TV Box S905W & Kiểm tra máy sẵn sàng, Tích hợp lõi 166/0/1, Tương thích 13/0/1, Giao diện 30/0/0, Docker 23/0 & Thiết bị mục tiêu chính, bản 2.4.0\\
+        Laptop x86\_64 & Tích hợp lõi 163/0/4, Tương thích 13/0/1, Giao diện 30/0/0, Docker 23/0 & Môi trường x86\_64 chính, bản 2.4.0\\
+        Máy chủ Fedora & Kiểm tra máy sẵn sàng, Tương thích 13/0/1, Giao diện 9/0/2, Docker 23/0 & Thiếu lệnh script nên bỏ qua 2 bài PTY\\
+        Jetson Nano & Báo thiếu chuẩn nhân 4.9, Giao diện 29/1/0, Docker 23/0, Đóng gói khứ hồi đạt & 1 lỗi cập nhật thiếu curl, mẫu thiếu cgroup v2\\
+        Mac qua Lima & Tích hợp lõi 160/0/3 & Bản chạy thử trước ngày chốt 2.4.0\\
+        Windows WSL2 & Tích hợp lõi 159/0/4 & Bản chạy thử trước ngày chốt 2.4.0\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Bộ kiểm thử tích hợp lõi}
+
+Bộ kiểm thử gồm 167 kịch bản chạy tuần tự trên toàn bộ luồng vận hành từ cô lập đến dọn dẹp tài nguyên, được
+trình bày ở Bảng~\ref{tab:core_tests}. Tổng hợp trên phiên bản 2.4.0, TV Box đạt 166 bài, 0 lỗi và bỏ qua
+1 bài kiểm tra biến thể hệ thống tệp gốc phụ không cài trên máy, với độ trễ khởi chạy kiểm tra nhanh đạt
+\SI{76}{\milli\second}. Laptop x86\_64 đạt 163 bài, 0 lỗi và bỏ qua 4 bài phần cứng bo mạch với độ trễ
+khởi chạy \SI{20}{\milli\second}, còn hai bản thử trước ngày chốt trên Mac qua Lima và Windows WSL2 đạt lần
+lượt 160/0/3 và 159/0/4. Kết quả xác nhận chuỗi chức năng cốt lõi ở Chương~3 chạy nhất quán trên hai kiến
+trúc và trả sạch 0 điểm tồn dư sau mỗi phiên.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Nội dung và kết quả nhóm bài trong bộ kiểm thử tích hợp lõi}
+    \label{tab:core_tests}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{2.8cm}L{7.2cm}Z@{}}
+        \toprule
+        \textbf{Nhóm chức năng} & \textbf{Nội dung kiểm thử cụ thể} & \textbf{Kết quả ghi nhận}\\
+        \midrule
+        Cô lập môi trường & Kiểm tra PID 1, ẩn tiến trình máy chủ ở /proc, ánh xạ UID 0 sang 65534 và 6 nút trong /dev & Đạt đầy đủ, ngăn lộ tiến trình và quyền gốc máy chủ\\
+        \addlinespace[3pt]
+        Bảo vệ hệ thống & Thử kích hoạt 21 lời gọi cấm, kịch bản thoát chroot và 2 kịch bản lọc seccomp nghiêm ngặt & Đạt toàn bộ, chặn đứng leo thang và thoát thư mục gốc\\
+        \addlinespace[3pt]
+        Giới hạn tài nguyên & Ép vượt ngưỡng RAM, CPU, số tiến trình, băng thông đĩa và dung lượng đĩa trên cgroup v2 & Đạt trên TV Box và Laptop, bỏ qua bài phần cứng ở máy không có mô-đun\\
+        \addlinespace[3pt]
+        Mạng và tên nội bộ & Dựng cầu nối mcbr0, kiểm tra cấp IP riêng, ánh xạ cổng và phân giải tên qua /etc/hosts & Đạt, kết nối thông suốt hai chiều không cần dịch vụ ngoài\\
+        \addlinespace[3pt]
+        Vòng đời và kho & Chạy nền, ghi nhật ký JSON, exec, shell, cp, gc, tải và dựng Dockerfile kiểm tra tệp mới & Đạt luồng chạy và giữ đúng danh sách thay đổi, bỏ qua 1 bài gốc phụ ở TV Box\\
+        \addlinespace[3pt]
+        Thu hồi tồn dư & Đối chiếu số thư mục cgroup, điểm gắn kết và tệp trạng thái sau toàn bộ chuỗi chạy & Bằng 0 tuyệt đối trên mọi môi trường đạt chuẩn cgroup v2\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Kiểm thử tương thích, tầng dịch Docker và giao diện}
+
+Ba bộ kiểm thử chuyên biệt tiếp theo xác minh khả năng gắn phần cứng, dịch cú pháp Docker, thao tác giao diện
+và phản ứng trên phần cứng thiếu chuẩn, tổng hợp chi tiết ở Bảng~\ref{tab:other_suites}. Qua đó khẳng định lớp
+truyền thiết bị, cú pháp Docker, menu điều khiển và cơ chế tự chẩn đoán đều giữ đúng hành vi an toàn trên cả
+máy đủ chuẩn lẫn máy thiếu nhân cgroup v2 như Jetson Nano.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Nội dung và kết quả các bộ kiểm thử chuyên biệt}
+    \label{tab:other_suites}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{2.7cm}L{5.8cm}Z@{}}
+        \toprule
+        \textbf{Bộ kiểm thử} & \textbf{Nội dung kiểm thử chính} & \textbf{Nơi chạy và kết quả}\\
+        \midrule
+        Tương thích thiết bị và tệp, 14 bài & Gắn tệp đơn lẻ đúng loại, khoá chỉ đọc qua mount\_setattr, gắn /dev/null và thiết bị 0660 giữ mã GID, từ chối ghép khác GID, giữ cấu hình qua start và docker run & TV Box, Laptop và Fedora đều đạt 13 bài, 0 lỗi, bỏ qua 1 bài hồng ngoại do thiếu /bin/ird\\
+        \addlinespace[3pt]
+        Tầng dịch lệnh Docker, 23 bài & Kiểm tra không cần root ở chế độ xem trước các cờ thiết bị, entrypoint, chỉ đọc, làm tròn CPU, mạng, tách nền d và từ chối cờ sai & Đạt tuyệt đối 23/0 trên cả bốn máy Linux thật kể cả Jetson Nano\\
+        \addlinespace[3pt]
+        Giao diện người dùng, 30 bài & Kiểm tra dòng mở đầu trợ giúp, thoát khi thiếu đầu cuối, lọc 16 mẫu ứng dụng, setup, điều hướng và phím q qua giả lập PTY & TV Box và Laptop đạt 30/0/0, Fedora đạt 9/0/2 do thiếu lệnh ghi phiên script, Jetson đạt 29/1/0 lỗi thiếu curl\\
+        \addlinespace[3pt]
+        Máy thiếu chuẩn và tương thích gói & Kiểm tra lệnh check JSON, từ chối run trên nhân 4.9 thiếu cgroup v2, chuyển khứ hồi container box2d2 và mở gói chéo bản 2.3.4 với 2.4.0 & Báo thiếu đúng mục, từ chối an toàn, chuyển hai chiều khớp SHA-256 100\%, tương thích gói giữa hai bản\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Kiểm thử độ bền, rò rỉ và ngắt đột ngột}
+\label{sec:soak}
+
+Khả năng thu hồi triệt để tài nguyên khi tạo huỷ lặp lại nhiều lần hoặc bị ngắt ngang được kiểm chứng qua bốn
+bài thử ở Bảng~\ref{tab:soak}. Các kết quả khẳng định luồng thu hồi cgroup và xử lý tín hiệu không tích luỹ rác
+hay rò rỉ bộ nhớ nhân kể cả khi chạy ở cường độ cao.
+
+\begin{table}[H]
+    \centering
+    \caption{Kết quả kiểm thử độ bền, ngắt đột ngột và thu hồi tài nguyên}
+    \label{tab:soak}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{2.9cm}L{5.8cm}Z@{}}
+        \toprule
+        \textbf{Bài kiểm thử} & \textbf{Cách thực hiện và phạm vi} & \textbf{Nơi chạy và kết quả}\\
+        \midrule
+        Lặp 100 chu kỳ vòng đời, bản 2.4.0 & Chạy tự động 100 lượt liên tiếp tạo container chạy nền, dừng rồi xoá, kiểm tra mã thoát và cgroup sót & TV Box, Laptop và Fedora đều đạt 0 lỗi, TV Box và Fedora xác nhận độc lập 0 cgroup sót\\
+        \addlinespace[3pt]
+        Ngắt cưỡng bức 20 lần SIGINT, bản 2.4.0 & Nhấn tín hiệu ngắt liên tục lúc container đang chạy để thử bộ nhận tín hiệu cha, sau đó chạy lệnh gc & TV Box và Fedora đều đạt 0 cgroup và 0 tiến trình rò rỉ, gc xoá sạch 4 trạng thái dở dang\\
+        \addlinespace[3pt]
+        Chạy 6000 vòng xen kẽ, bản 1.5.x & Luân phiên 6 cấu hình container khác nhau trong khoảng 65 phút kèm theo dõi biến động RAM khả dụng & TV Box đạt 0 lỗi, 0 rò rỉ, RAM khả dụng chỉ dao động \SI{102}{\kilo\byte}\\
+        \addlinespace[3pt]
+        Chạy dài hạn 24 giờ, bản 1.5.x & Vận hành liên tục tới mốc 1000 vòng trên thiết bị biên rồi chủ động dừng nhường máy cho phép đo khác & TV Box đạt 0 lỗi và 0 thư mục cgroup tồn dư\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Chạy ứng dụng nặng hai chiều trên hai kiến trúc CPU}
+\label{sec:heavy}
+
+Bộ thử nghiệm ứng dụng nặng kiểm chứng việc chuyển và chạy trực tiếp giữa máy trạm x86\_64 và TV Box aarch64
+không qua giả lập CPU. Máy nguồn dựng image, chạy lấy kết quả mẫu và đóng gói đa kiến trúc, sau đó máy đích mở
+gói, chạy lại để đối chiếu mã băm hay độ chính xác suy luận và kiểm đếm toàn bộ tệp thực thi ELF:
+
+\begin{itemize}[leftmargin=1.2cm]
+    \item \textbf{Bài 1 học máy scikit-learn:} Chuyển mô hình rừng ngẫu nhiên kèm numpy và scipy, đối chiếu dự
+          đoán theo SHA-256 trên máy đích.
+    \item \textbf{Bài 2 mạng nơ-ron PyTorch CPU:} Giữ nguyên trọng số, tự thay gói wheel thuần CPU khoảng
+          \SI{500}{\mega\byte}, yêu cầu khớp chỉ số dự đoán từ 99,5\% trở lên.
+    \item \textbf{Bài 3 học sâu TensorFlow:} Kiểm chứng giới hạn RAM của mô hình Keras, không chạy trên TV Box
+          do vượt ngưỡng \SI{1.8}{\giga\byte} RAM không hoán đổi.
+    \item \textbf{Bài 4 suy luận ONNX Runtime:} Chuyển đồ thị .onnx kèm thay thế gói wheel đúng CPU, yêu cầu
+          khớp lớp dự đoán từ 99,9\% với sai lệch dưới 0,001.
+    \item \textbf{Bài 5 ứng dụng Node.js 22:} Giữ mã JavaScript, chạy trên bộ thông dịch nguyên bản của từng
+          máy đích và đối chiếu trùng khớp mã băm đầu ra.
+    \item \textbf{Bài 6 Go hai CPU:} Biên dịch sẵn hai bản x86\_64 và aarch64, kiểm chứng lọc bỏ đúng bản CPU
+          lạ và cho kết quả chạy giống nhau.
+    \item \textbf{Bài 7 kiểm thử từ chối Go một CPU:} Cố tình chỉ tạo một tệp thực thi để xác minh lệnh đóng
+          gói từ chối xuất bản thiếu và máy đích từ chối mở sai CPU.
+    \item \textbf{Bài 8 máy ảo Java 21:} Chuyển mã .class chạy trực tiếp trên JVM từng CPU đích và so khớp
+          đầu ra.
+\end{itemize}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Kết quả chuyển ứng dụng nặng hai chiều giữa x86\_64 và aarch64}
+    \label{tab:heavy}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{2.65cm}C{1.35cm}C{1.35cm}L{4.15cm}Z@{}}
+        \toprule
+        \textbf{Bài thử nghiệm} & \textbf{Gói nén} & \textbf{RAM đỉnh} & \textbf{Laptop sang TV Box} & \textbf{TV Box sang Fedora}\\
+        \midrule
+        scikit-learn & \SI{226}{MiB} & \SI{123}{MiB} & Đạt, độ chính xác 0,9345 & Đạt, 946 chuẩn và 0 lạ\\
+        PyTorch CPU & \SI{520}{MiB} & \SI{147}{MiB} & Đạt, khớp mẫu 100\% & Không chạy trên TV Box\\
+        ONNX Runtime & \SI{194}{MiB} & \SI{55}{MiB} & Đạt, sai lệch tối đa 0,0 & Đạt, 772 chuẩn và 0 lạ\\
+        Node.js 22 & \SI{150}{MiB} & \SI{14}{MiB} & Đạt, mã băm trùng khớp & Đạt, 696 chuẩn và 0 lạ\\
+        Go hai CPU & \SI{150}{MiB} & \SI{5}{MiB} & Đạt, chỉ còn bản aarch64 & Đạt, 40 chuẩn và 0 lạ\\
+        Go một CPU & \SI{148}{MiB} & \SI{5}{MiB} & Từ chối thiếu aarch64 & Từ chối thiếu x86\_64\\
+        Java 21 & \SI{419}{MiB} & \SI{53}{MiB} & Đạt, kết quả trùng khớp & Đạt, 975 chuẩn và 0 lạ\\
+        \addlinespace[4pt]
+        Tổng kết quả & & & 7 trên 7 bài đạt & 6 trên 6 bài đạt\\
+        \bottomrule
+        \multicolumn{5}{@{}l}{\footnotesize RAM đỉnh theo memory.peak lớn nhất ở bản 2.4.0, cột cuối ghi số tệp ELF đúng CPU và ngoại lai.}
+    \end{tabularx}
+\end{table}
+
+Từ Bảng~\ref{tab:heavy} và nhật ký đo thực tế rút ra ba kết luận chính:
+
+\begin{itemize}[leftmargin=1.2cm]
+    \item \textbf{Thực thi chính xác hai chiều:} Chiều x86\_64 sang TV Box đạt 7/7 bài khả thi, chiều ngược
+          lại sang Fedora đạt 6/6 bài, mọi dự đoán và mã băm khớp 100\%, thời gian suy luận trên Fedora đạt
+          \SI{0.67}{\second} với scikit-learn và \SI{0.01}{\second} với ONNX Runtime.
+    \item \textbf{Hoàn toàn không còn tệp ELF ngoại lai:} Kiểm đếm trên TV Box đạt 17/17 thư viện PyTorch và
+          198/198 thư viện scikit-learn đúng chuẩn aarch64, trên Fedora đạt tỉ lệ tệp chuẩn trên ngoại lai là
+          946/0, 772/0, 696/0, 40/0 và 975/0 dù có sẵn qemu-aarch64, đồng thời bài Go lọc đúng biến thể và từ
+          chối bản một CPU.
+    \item \textbf{Giữ nguyên cô lập và sạch tài nguyên:} Trong lúc chạy nặng vẫn duy trì ánh xạ UID 0 sang
+          65534, trần 64 tiến trình, seccomp mức 2 và RAM giám sát 568 đến \SI{596}{KiB}, kết thúc đều về 0
+          tiến trình và 0 cgroup.
+\end{itemize}
+
+\section{Độ tin cậy của đánh giá và các sự cố kỹ thuật đã xử lý}
+\label{sec:validity}
+
+Mục này tóm tắt giới hạn phạm vi đo đạc cùng bốn nhóm sự cố kỹ thuật đã phát hiện và khắc phục trong quá trình
+kiểm thử:
+
+\begin{itemize}[leftmargin=1.2cm]
+    \item \textbf{Phạm vi đo đạc:} Thử nghiệm nhúng chỉ chạy trên một bo mạch S905W, đối chứng Docker đo 20
+          lượt khởi động lạnh nên không phản ánh thông lượng xử lý bên trong ứng dụng. Số liệu chính thuộc
+          bản 2.4.0, riêng ngưỡng vượt chi tiết và bài 6000 vòng lấy từ bản 1.5.x, Mac và WSL2 là bản thử trước
+          ngày chốt 2.4.0, đánh giá an ninh chỉ phủ kịch bản điển hình và phiên chạy 24 giờ dừng ở mốc 1000
+          vòng.
+    \item \textbf{Nhân và không gian tên:} Dời bước gắn /proc ra sau clone để ẩn tiến trình máy chủ, chuyển
+          gốc về private ngay khi vào không gian tên để tránh lan gắn kết shared \cite{sharedsubtree}, dời hạ
+          quyền và seccomp xuống ngay trước execvp, đồng thời thay pivot\_root và mknod bằng chroot và gắn nút
+          thiết bị từ máy chủ do nhân TV Box chặn trong userns.
+    \item \textbf{Vòng đời và tín hiệu:} Kiểm tra trạng thái Z trong /proc để tránh nhận nhầm tiến trình đã
+          kết thúc sau 740 vòng thử, chỉ đặt cờ trong bộ xử lý Ctrl-C để tránh khoá cứng khi cấp phát bộ nhớ,
+          và tách đường ống nhật ký khỏi đầu cuối để không làm treo phiên SSH khi chạy nền.
+    \item \textbf{Tải image, chuyển CPU và đa nền tảng:} Đổi ngưỡng chờ cứng \SI{30}{\second} thành kiểm tra
+          tốc độ curl tối thiểu, giữ nhãn +cpu cho gói PyTorch và bổ sung arch\_prctl cho năm bảng lọc seccomp
+          chế độ nghiêm ngặt, tìm tar theo biến PATH trên Jetson Nano và chạy tách phiên qua setsid để tránh
+          treo kiểm thử trên macOS.
+\end{itemize}
