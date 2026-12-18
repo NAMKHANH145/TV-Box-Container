@@ -587,6 +587,10 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
             int foreign = strcmp(archs[ai], MC_ARCH) != 0;
             if (foreign && pyw_owned(wplan, rel)) continue;      /* fetched for that CPU below */
             if (foreign && pkg_files && ship_pkg_owns(pkg_files, rel)) continue; /* reinstalled on target */
+            if (foreign && has_pkg &&
+                ((strcmp(pkg_mgr, "apk") == 0 && (strncmp(rel, "lib/apk/db/", 11) == 0 || strcmp(rel, "etc/apk/world") == 0)) ||
+                 (strcmp(pkg_mgr, "apt") == 0 && strncmp(rel, "var/lib/dpkg/", 13) == 0)))
+                continue; /* keep the target CPU's pristine package database */
             if (fmt_path(src, sizeof src, "%s/%s", rootfs, rel) < 0) { bad = 1; break; }
             if (ship_elf_arch(src, a, sizeof a) == 0 && strcmp(a, archs[ai]) != 0) {
                 /* Multi-CPU app directory (app-x86_64 + app-aarch64 built side by
