@@ -18,6 +18,7 @@
 #include "common.h"
 #include "jsmn.h"
 #include <termios.h>
+#include <ctype.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -2377,6 +2378,11 @@ static int ui_ship_path(const char *name, char *path, size_t n) {
     if (l > 7 && !strcmp(clean + l - 7, ".tar.gz")) clean[l - 7] = 0;   /* typed the suffix too */
     for (l = strlen(clean); l && clean[l - 1] == ' '; l--) clean[l - 1] = 0;
     if (!clean[0] || strchr(clean, '/') || !strcmp(clean, ".") || !strcmp(clean, "..")) return -1;
+    /* What the message promises: letters, digits, - _ and dots. A space or '+'
+     * used to pass, giving files like "x86_64 + aarch64.tar.gz" that every
+     * later cp/scp/ship command had to quote. */
+    for (const char *q = clean; *q; q++)
+        if (!isalnum((unsigned char)*q) && *q != '-' && *q != '_' && *q != '.') return -1;
     char dir[PATH_MAX];
     snprintf(dir, sizeof dir, "%s/ship", ui_home_dir());
     if (mkdir(dir, 0755) == 0) ui_sudo_owner(dir);
@@ -2568,15 +2574,20 @@ static void ui_act_ship(void) {
         /* Name only: no folder to remember, no .tar.gz to type. */
         char name[UI_LINE];
         snprintf(name, sizeof name, "%s", names[p]);
-        if (ui_ask("name for the file (folder and .tar.gz are added for you)", name, name,
-                   sizeof name) < 0)
-            continue;
         char path[PATH_MAX];
-        if (ui_ship_path(name, path, sizeof path) != 0) {
+        int named = 0;
+        for (;;) {                       /* a bad name asks again, it does not drop the pack */
+            if (ui_ask("file name (only the name: folder and .tar.gz are added)", name, name,
+                       sizeof name) < 0)
+                break;
+            if (ui_ship_path(name, path, sizeof path) == 0) { named = 1; break; }
             ui_show_text("That name cannot be used",
-                         "Use letters, digits, - and _ only. No folders, no extension needed.");
-            continue;
+                         "\n  Use letters, digits, - _ and . only (no spaces, no +).\n"
+                         "  No folder and no .tar.gz needed: they are added for you.\n"
+                         "  The CPUs are chosen on the next screen.\n");
+            snprintf(name, sizeof name, "%s", names[p]);
         }
+        if (!named) continue;
         /* Which CPUs should run this file? Anything but this one needs its base
          * image downloaded here, once - so ask instead of surprising the user. */
         static const char *const alabel[] = {

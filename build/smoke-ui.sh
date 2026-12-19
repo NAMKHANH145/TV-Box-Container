@@ -202,13 +202,27 @@ JSON
     rc=$?
     kill "$squatter2" 2>/dev/null
     pkill -f "minicontainer menu" 2>/dev/null
-    if grep -aq "name for the file (folder and .tar.gz are added for you) \[packme\]" "$tmp/tui5b" \
+    if grep -aq "file name (only the name: folder and .tar.gz are added) \[packme\]" "$tmp/tui5b" \
         && grep -aq "The container could not be packed" "$tmp/tui5b" \
         && ! grep -aq "^  \$ ship" "$tmp/tui5b" \
         && ! grep -aq "press Enter to go back" "$tmp/tui5b"; then
         ok "menu (pty): Ship asks for a name only and hides the CLI plumbing"
     else
         bad "menu pty ship default path" "rc=$rc"
+    fi
+
+    # 9c2. A file name with a space or '+' is refused and asked again (it used to
+    #      give "x86_64 + aarch64.tar.gz"); the pack goes on with a good name.
+    ( sleep 1; printf '6'; sleep 0.6; printf '\r'; sleep 0.8; printf '\r'; sleep 0.8
+      printf 'x86_64 + aarch64\r'; sleep 0.8; printf '\033'; sleep 0.8; printf '\r'; sleep 0.8
+      printf '\r'; sleep 3 ) \
+        | timeout 30 script -qec "HOME=$st2 MC_STATE_BASE=$tmp/state2 MC_IMG_BASE=$tmp/base2 $MC menu" /dev/null >"$tmp/tui5bn" 2>&1
+    if grep -aq "That name cannot be used" "$tmp/tui5bn" \
+        && [ "$(grep -ao 'file name (only the name' "$tmp/tui5bn" | wc -l)" -ge 2 ] \
+        && [ ! -e "$st2/ship/x86_64 + aarch64.tar.gz" ]; then
+        ok "menu (pty): Ship refuses a file name with a space or '+' and asks again"
+    else
+        bad "menu pty ship bad name" "$(ls "$st2/ship" 2>/dev/null | tr '\n' ' ')"
     fi
 
     # 9d. Packing a real (fake-state) container through the menu: the steps show

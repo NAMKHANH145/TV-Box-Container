@@ -189,4 +189,8 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
   chỉ khác 4 bài mới, đều PASS; 7 FAIL là các bài cần controller cgroup, giống hệt `main`.
 - **Không kiểm được ở đây:** `apk add` / cài gói và phát lại gói khi ship (không có mạng tới dl-cdn), Lima thật
   trên Mac, TV Box thật.
+- **Trên máy WSL của Tuấn (bản `6ab3934`):** `smoke-docker` 23/0, `smoke-ui` 35/0/0, `local-test`
+  `PASS=168 FAIL=0 SKIP=3`. Khi thử Ship trong menu: tên file `x86_64 + aarch64` được nhận → sửa (kiểm tên,
+  hỏi lại). Sau sửa: `smoke-ui` **36/0/0** (thêm bài tên sai; FAIL trên bản trước), uid 65534 35/0/1,
+  aarch64 và armv7l (qemu-user) 36/0/0 và `smoke-docker` 23/0; 0 warning trên ba CPU.
 

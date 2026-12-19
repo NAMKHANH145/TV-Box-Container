@@ -61,6 +61,9 @@ All measured numbers refer to the environment recorded in
 - **armv7l (32-bit):** `wizard` so RAM với `4L << 30` - tràn `long` 32-bit, nên mọi giá trị RAM gõ tay đều
   bị từ chối trên TV Box 32-bit. So bằng `long long`.
 - `bridge.c`: khai báo ngay sau nhãn `fail:` là lỗi biên dịch với gcc cũ (trước C23) - thêm `;`.
+- **Tên file Ship có dấu cách hoặc `+` lọt qua** (thông báo nói chỉ nhận chữ, số, `-`, `_` nhưng không kiểm),
+  ra file như `x86_64 + aarch64.tar.gz` (gặp khi test trên WSL: gõ tên CPU vào ô tên file). Giờ chỉ nhận chữ, số,
+  `- _ .`; tên sai thì báo và hỏi lại, không bỏ cả lần pack; câu hỏi ghi rõ "only the name".
 
 ### Tests
 - `smoke-ui.sh` thêm 2 bài PTY (bấm phím thật vào menu): pack hiện tiến độ ngay + Ctrl-C huỷ pack mà không
