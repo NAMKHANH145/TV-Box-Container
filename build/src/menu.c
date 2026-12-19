@@ -284,6 +284,8 @@ static int ui_run_p(char *const *argv, int pause);
 static int ui_run_quiet(char *const *argv, char *out, size_t outn);
 static void ui_show_text(const char *title, const char *text);
 static const char *ui_home_dir(void);
+static void ui_sudo_owner(const char *path);
+static int ui_sudo_ids(uid_t *uid, gid_t *gid);
 
 static int ui_run(char *const *argv) {
     return ui_run_p(argv, 1);
@@ -2293,7 +2295,7 @@ static int ui_ship_path(const char *name, char *path, size_t n) {
     if (!clean[0] || strchr(clean, '/') || !strcmp(clean, ".") || !strcmp(clean, "..")) return -1;
     char dir[PATH_MAX];
     snprintf(dir, sizeof dir, "%s/ship", ui_home_dir());
-    mkdir(dir, 0755);
+    if (mkdir(dir, 0755) == 0) ui_sudo_owner(dir);
     snprintf(path, n, "%s/%s.tar.gz", dir, clean);
     return 0;
 }
@@ -2323,7 +2325,57 @@ static int ui_ship_files(char names[][80], int max) {
     return n;
 }
 
+/* Under sudo, HOME is /root, which the user who typed `sudo minicontainer`
+ * cannot open: a packed file landed in /root/ship and looked lost. Ship files
+ * go to that user's own home instead, owned by them (ui_sudo_owner). */
+static int ui_sudo_ids(uid_t *uid, gid_t *gid) {
+    const char *u = getenv("SUDO_UID"), *g = getenv("SUDO_GID");
+    if (geteuid() != 0 || !u || !*u || !g || !*g) return 0;
+    char *e1, *e2;
+    unsigned long uu = strtoul(u, &e1, 10), gg = strtoul(g, &e2, 10);
+    if (*e1 || *e2 || uu == 0) return 0;
+    *uid = (uid_t)uu;
+    *gid = (gid_t)gg;
+    return 1;
+}
+
+static void ui_sudo_owner(const char *path) {
+    uid_t u;
+    gid_t g;
+    if (ui_sudo_ids(&u, &g) && chown(path, u, g) != 0) { /* best effort */ }
+}
+
 static const char *ui_home_dir(void) {
+    static char home[PATH_MAX];
+    uid_t u;
+    gid_t g;
+    if (ui_sudo_ids(&u, &g)) {
+        /* /etc/passwd by hand: getpwuid() in a static glibc binary warns at link
+         * time and needs glibc's NSS libraries at run time. */
+        const char *pf = getenv("MC_PASSWD_FILE");      /* tests point this elsewhere */
+        FILE *f = fopen(pf && *pf ? pf : "/etc/passwd", "r");
+        char line[1024];
+        while (f && fgets(line, sizeof line, f)) {
+            char *fld[7];
+            int nf = 0;
+            for (char *q = line; nf < 7; nf++) {
+                fld[nf] = q;
+                char *c = strchr(q, ':');
+                if (!c) { nf++; break; }
+                *c = 0;
+                q = c + 1;
+            }
+            if (nf < 6 || strtoul(fld[2], NULL, 10) != (unsigned long)u) continue;
+            struct stat st;
+            if (fld[5][0] == '/' && stat(fld[5], &st) == 0 && S_ISDIR(st.st_mode)) {
+                snprintf(home, sizeof home, "%s", fld[5]);
+                fclose(f);
+                return home;
+            }
+            break;
+        }
+        if (f) fclose(f);
+    }
     const char *h = getenv("HOME");
     return h && *h ? h : "/tmp";
 }
@@ -2474,15 +2526,35 @@ static void ui_act_ship(void) {
                 continue;
         }
         ui_restore();
-        printf("\n  Packing %s for %s ...\n\n", names[p], archbuf);
+        printf("\n  Packing %s for %s ...\n"
+               "  (a big container, or a CPU whose base is downloaded first, takes a while;\n"
+               "   the steps show below.  Ctrl-C cancels.)\n\n", names[p], archbuf);
         fflush(stdout);
+        /* While it packs: keys are not echoed and are dropped afterwards, so
+         * keys pressed "because it looks stuck" cannot fire menu actions
+         * later, and Ctrl-C stops the packing only, not the menu. */
+        struct termios tsave, tquiet;
+        int tok = tcgetattr(STDIN_FILENO, &tsave) == 0;
+        if (tok) {
+            tquiet = tsave;
+            tquiet.c_lflag &= ~(tcflag_t)(ECHO | ICANON);
+            tcsetattr(STDIN_FILENO, TCSANOW, &tquiet);
+        }
+        struct sigaction ign, oint, oquit;
+        memset(&ign, 0, sizeof ign);
+        ign.sa_handler = SIG_IGN;
+        sigemptyset(&ign.sa_mask);
+        sigaction(SIGINT, &ign, &oint);
+        sigaction(SIGQUIT, &ign, &oquit);
         char body[4096];
         size_t bl = 0;
         body[0] = 0;
-        int pfd[2], rc = 1;
+        int pfd[2], rc = 1, cancelled = 0;
         if (pipe(pfd) == 0) {
             pid_t cp = fork();
             if (cp == 0) {
+                signal(SIGINT, SIG_DFL);
+                signal(SIGQUIT, SIG_DFL);
                 close(pfd[0]);
                 dup2(pfd[1], STDOUT_FILENO);
                 dup2(pfd[1], STDERR_FILENO);
@@ -2495,7 +2567,10 @@ static void ui_act_ship(void) {
             if (cp > 0) {
                 char chunk[256];
                 ssize_t nr;
-                while ((nr = read(pfd[0], chunk, sizeof chunk)) > 0) {
+                for (;;) {
+                    nr = read(pfd[0], chunk, sizeof chunk);
+                    if (nr < 0 && errno == EINTR) continue;
+                    if (nr <= 0) break;
                     ssize_t wr = write(STDOUT_FILENO, chunk, (size_t)nr);
                     (void)wr;
                     size_t avail = sizeof body - 1 - bl;
@@ -2508,26 +2583,56 @@ static void ui_act_ship(void) {
                 }
                 int st = 0;
                 while (waitpid(cp, &st, 0) < 0 && errno == EINTR) {}
+                cancelled = WIFSIGNALED(st) || (WIFEXITED(st) && WEXITSTATUS(st) == 130);
                 rc = WIFEXITED(st) ? WEXITSTATUS(st) : 1;
             }
             close(pfd[0]);
         }
+        sigaction(SIGINT, &oint, NULL);
+        sigaction(SIGQUIT, &oquit, NULL);
+        if (tok) {
+            tcflush(STDIN_FILENO, TCIFLUSH);
+            tcsetattr(STDIN_FILENO, TCSANOW, &tsave);
+        }
         (void)ui_begin();
+        if (cancelled) {
+            char part[PATH_MAX + 8];
+            snprintf(part, sizeof part, "%s.part", path);
+            unlink(part);                    /* a half-written bundle is not a bundle */
+            ui_show_text("Packing cancelled - nothing was saved",
+                         "\n  The container itself was not touched; it is as before.\n");
+            continue;
+        }
         if (rc != 0) {
             ui_show_text("The container could not be packed", body);
             continue;
+        }
+        ui_sudo_owner(path);
+        /* Which CPUs made it in: the CLI prints "ship: <arch> ready (N bytes)". */
+        char cpus[128] = "";
+        for (const char *q = body; (q = strstr(q, "ship: ")) != NULL; q += 6) {
+            char a1[32];
+            if (sscanf(q + 6, "%31s", a1) == 1 && strstr(q, " ready (") &&
+                strstr(q, " ready (") < strchr(q, '\n') && strlen(cpus) + strlen(a1) + 3 < sizeof cpus) {
+                if (cpus[0]) strcat(cpus, ", ");
+                strcat(cpus, a1);
+            }
         }
         if (strstr(body, "skipping ")) {
             ui_show_text("Packed with warnings (some CPUs skipped)", body);
             continue;
         }
-        char done[PATH_MAX + 512];
+        char done[PATH_MAX + 768];
+        uid_t su;
+        gid_t sg;
         snprintf(done, sizeof done,
-                 "\n  saved as   %s\n\n"
+                 "\n  saved as   %s\n"
+                 "  runs on    %s\n\n"
+                 "  Find it later:  ls %s/ship%s\n\n"
                  "  Move that file to the other machine (USB, scp, ...).\n"
-                 "  There: Ship -> Unpack, then start it.\n\n"
-                 "  Use Ship -> Look inside a file to see which CPUs are packed.\n",
-                 path);
+                 "  There: Ship -> Unpack, then start it.\n",
+                 path, cpus[0] ? cpus : archbuf, ui_home_dir(),
+                 ui_sudo_ids(&su, &sg) ? "   (your own home, not /root)" : "");
         ui_show_text("Saved - the whole container is in that one file", done);
     }
 }

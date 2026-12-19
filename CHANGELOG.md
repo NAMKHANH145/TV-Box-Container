@@ -3,6 +3,26 @@
 All measured numbers refer to the environment recorded in
 [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md). Hardware-only claims are marked.
 
+## Unreleased — Ship ổn định qua menu (branch `fix/ship-on-dinh`)
+
+### Fixed
+- **Pack trong menu không còn "đứng hình".** stdout của tiến trình con đi qua pipe nên bị đệm cả khối:
+  màn hình nằm im ở `Packing ...` tới khi xong (cả phút nếu phải tải base cho CPU khác). Giờ stdout
+  luôn line-buffered và `ship` in từng bước (lấy base cho CPU, chép base + file riêng, nén).
+- **Ctrl-C lúc pack chỉ huỷ việc pack.** Trước đây nó giết luôn menu và để lại `<ten>.tar.gz.part` cùng
+  `/var/tmp/mc-ship-*`. Giờ menu còn nguyên, hiện `Packing cancelled - nothing was saved`; `ship` tự dọn
+  thư mục tạm và thoát mã 130.
+- **Phím bấm trong lúc chờ không còn bị in rác lên màn hình (`^[^[1`) và không bị menu đọc lại sau khi pack
+  xong** (tắt echo trong lúc pack, xả bộ đệm phím khi quay lại menu).
+- **Mở menu bằng `sudo`, file pack không còn "mất" trong `/root/ship`.** File vào `~/ship` của người gõ
+  `sudo` (theo `SUDO_UID`), thuộc quyền người đó; trang kết quả ghi rõ `runs on <các CPU>` và lệnh `ls`
+  để tìm lại. Home đọc thẳng từ `/etc/passwd` (không dùng `getpwuid`, để bản static vẫn 0 warning).
+
+### Tests
+- `smoke-ui.sh` thêm 2 bài PTY (bấm phím thật vào menu): pack hiện tiến độ ngay + Ctrl-C huỷ pack mà không
+  thoát menu, không sót `.part`/thư mục tạm, phím gõ trong lúc chờ không bị in; pack dưới `sudo` lưu vào home
+  của user, đúng chủ sở hữu. Cả hai đều FAIL trên `main` trước bản sửa.
+
 ## Unreleased — ổn định cho demo (branch `fix/on-dinh-demo`)
 
 ### Fixed

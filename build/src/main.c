@@ -129,6 +129,10 @@ int main(int argc, char **argv) {
      * "other" x bit. A strict umask inherited through sudo (027, 077) would
      * silently turn every new container into "Permission denied". */
     umask(022);
+    /* Line-buffer stdout even into a pipe: the menu shows `ship` and `pull`
+     * live through one, and fully buffered output arrived only at the end,
+     * so a long pack looked frozen for a minute. */
+    setvbuf(stdout, NULL, _IOLBF, 0);
 
     if (argc >= 2 && strcmp(argv[1], "--version") == 0) {
         int json = argc >= 3 && strcmp(argv[2], "--json") == 0;

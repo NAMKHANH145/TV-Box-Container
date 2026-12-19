@@ -114,3 +114,22 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
   `needs root` và in lại lệnh với `sudo`.
 - **Còn phải làm trên TV Box trước demo:** `test.sh`, `smoke-ui.sh`, tạo container qua menu với `sudo minicontainer`.
 
+## 2026-12-19 — branch `fix/ship-on-dinh` (từ `main` 5606fd4; sandbox x86_64, chưa chạy trên thiết bị)
+
+- **Máy đo:** như mục 2026-12-18 (sandbox x86_64, cgroup lai → bản build chỉ để thử bỏ qua ghi controller,
+  không commit). Docker Hub bị chặn ở sandbox nên variant `aarch64` luôn bị `skipping` (đúng hành vi khi mất mạng).
+- **Build:** `make` (glibc static), 0 warning.
+- **Tái hiện trên `main` 5606fd4 bằng PTY** (container đang chạy, 40–200 MB file riêng, Ship → Pack):
+  - output của `ship` chỉ hiện một lần khi xong (stdout vào pipe bị đệm) → màn hình đứng ở `Packing ...`;
+  - Ctrl-C thoát luôn menu, để lại `demo.tar.gz.part` (55 MB) và `/var/tmp/mc-ship-*`;
+  - phím gõ trong lúc chờ bị in ra màn hình (`^[^[1`, `^[[B`);
+  - không tái hiện được việc container tự dừng: 3 lần pack (có cả Ctrl-C và gõ phím lung tung) container vẫn `RUNNING`.
+- **Bản sửa, cùng kịch bản PTY:** các bước hiện ở giây 6, 7, 13 thay vì chỉ ở cuối; phím gõ không hiện và không bị
+  chạy lại; Ctrl-C → `Packing cancelled`, menu còn, 0 `.part`, 0 thư mục tạm; container vẫn `RUNNING`.
+  Giả lập `sudo` (`SUDO_UID` của user `tuser`): file vào `/home/tuser/ship/demo.tar.gz`, chủ `tuser`.
+  Vòng đủ Pack → Look inside → Unpack (`demo-1`, STOPPED) → `start` → `RUNNING`, file riêng còn nguyên.
+- **`smoke-ui.sh`:** **34 PASS / 0 FAIL / 0 SKIP** (2 bài mới). Chạy 2 bài mới với `main` 5606fd4: cả hai FAIL.
+- **`smoke-docker.sh`:** **23 PASS / 0 FAIL**.
+- **`local-test.sh` (bản build thử):** bản sửa và `main` 5606fd4 giống hệt từng dòng: `PASS=144 FAIL=7 SKIP=15`
+  (7 FAIL là các bài cần controller cgroup v2) → không có hồi quy.
+- **Còn phải làm trên TV Box / laptop Khánh:** pack `x86_64 + aarch64` có mạng thật, `test.sh`, `smoke-ui.sh`.

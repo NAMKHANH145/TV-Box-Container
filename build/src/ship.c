@@ -354,6 +354,12 @@ static int ship_pkg_owns(const char *filelist, const char *rel) {
     return 0;
 }
 
+/* Ctrl-C while packing: the cp/tar children die of it (exec resets the
+ * handler), ship itself notes it, removes its staging dir and exits 130, so
+ * no half bundle or /var/tmp/mc-ship-* is left behind. */
+static volatile sig_atomic_t ship_stop;
+static void ship_on_signal(int sig) { (void)sig; ship_stop = 1; }
+
 int do_ship_container(const char *id, const char *out, const char *archlist) {
     if (!valid_name(id)) {
         fprintf(stderr, "minicontainer: ship: invalid container id\n");
@@ -459,6 +465,16 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         return 1;
     }
 
+    {
+        struct sigaction sa;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = ship_on_signal;
+        sa.sa_flags = SA_RESTART;      /* waitpid() in run_wait keeps waiting for the dying child */
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGINT, &sa, NULL);
+        sigaction(SIGTERM, &sa, NULL);
+        sigaction(SIGQUIT, &sa, NULL);
+    }
     char stage[] = "/var/tmp/mc-ship-XXXXXX";
     if (!mkdtemp(stage)) {
         fprintf(stderr, "minicontainer: ship: mkdtemp: %s\n", strerror(errno));
@@ -520,7 +536,11 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
     int rc = 1;
 
     for (int ai = 0; ai < na; ai++) {
+        if (ship_stop) goto out;
         char base[PATH_MAX];
+        if (strcmp(archs[ai], MC_ARCH) != 0)
+            printf("ship: %s: getting the %s base for that CPU (downloaded once, then reused)\n",
+                   archs[ai], image);
         if (mc_base_for_arch(image, archs[ai], base, sizeof base) != 0) {
             /* No `pull --platform=... <image>` hint here: that would put the other
              * CPU's image into this machine's store under the same name and replace
@@ -540,6 +560,8 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
             fprintf(stderr, "minicontainer: ship: cannot stage %s\n", archs[ai]);
             continue;
         }
+        printf("ship: %s: copying the base and %zu file%s of its own\n",
+               archs[ai], pl.n, pl.n == 1 ? "" : "s");
         {   /* the base for this CPU, then this container's own files on top */
             char *const cp[] = { "cp", "-a", base, aroot, NULL };
             if (run_wait(cp) != 0) {
@@ -657,6 +679,7 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         printf("ship: %-8s ready (%lld bytes)\n", archs[ai], vsize[nv]);
         nv++;
     }
+    if (ship_stop) goto out;
     if (nv == 0) {
         fprintf(stderr, "minicontainer: ship: no variant could be built (no base image for any CPU?)\n");
         goto out;
@@ -689,8 +712,9 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
          * must not leave a truncated bundle that looks finished. */
         char otmp[PATH_MAX];
         if (fmt_path(otmp, sizeof otmp, "%s.part", out) < 0) goto out;
+        printf("ship: compressing everything into %s ...\n", out);
         char *const tav2[] = { "tar", "-czf", otmp, "-C", stage, ".", NULL };
-        if (run_wait(tav2) != 0 || rename(otmp, out) != 0) {
+        if (run_wait(tav2) != 0 || ship_stop || rename(otmp, out) != 0) {
             fprintf(stderr, "minicontainer: ship: cannot write %s\n", out);
             unlink(otmp);
             goto out;
@@ -707,6 +731,10 @@ out:
     free(pkg_files);
     pyw_free(wplan);
     pl_free(&pl);
+    if (ship_stop) {
+        fprintf(stderr, "ship: cancelled - nothing was written\n");
+        return 130;
+    }
     return rc;
 }
 

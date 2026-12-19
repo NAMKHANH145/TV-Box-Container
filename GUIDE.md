@@ -382,7 +382,10 @@ bundle **42 KB** thay vì 3,85 MB; container không có file riêng → **~1 KB*
 Lệnh: `minicontainer ship --container ID --arch=aarch64,x86_64 -o FILE.tar.gz`.
 
 - Pack → chọn container trong danh sách (kèm trạng thái), rồi **chỉ đặt tên**; đuôi `.tar.gz` và thư
-  mục (`~/ship/`) là của công cụ. Xong hiện `saved as /root/ship/<ten>.tar.gz`, dung lượng, sha256. Bên trong: `manifest.json` (kind/name/arch/size/sha256/created) +
+  mục (`~/ship/`) là của công cụ. Mở menu bằng `sudo` thì file vẫn nằm trong home của **chính bạn**
+  (`/home/<bạn>/ship/<ten>.tar.gz`, thuộc quyền bạn), không phải `/root/ship`. Lúc pack, từng bước hiện
+  ngay trên màn hình; **Ctrl-C** chỉ huỷ việc pack (menu còn nguyên, không để lại file dở). Xong hiện
+  `saved as ...`, `runs on <các CPU>` và lệnh `ls` để tìm lại file. Bên trong: `manifest.json` (kind/name/arch/size/sha256/created) +
   `container.tar` (config, argv, rootfs/). Container đang chạy vẫn pack được nhưng có cảnh báo file
   có thể đổi giữa lúc pack.
 - Unpack → container được cài thành **STOPPED** với tên mới nếu trùng (`app` → `app-1`), rootfs riêng
@@ -547,7 +550,7 @@ HOUR=24 bash soak.sh              # ~15 h (3000 vòng/giờ) — muốn đúng 2
 bash bench.sh                     # độ trễ p50/p95/p99 vs Docker, RAM, CPU
 
 # không cần root, không cần box (chạy trên laptop)
-bash smoke-ui.sh                  # 28 check help/menu/setup/ship (menu test qua pty)
+bash smoke-ui.sh                  # 34 check help/menu/setup/ship (menu test qua pty)
 ```
 
 `soak.sh` luân phiên 6 kiểu vòng (foreground, `--ram/--cpu`, `--net=isolated`, `--pids/--disk`,

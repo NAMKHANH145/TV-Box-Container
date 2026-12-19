@@ -207,6 +207,72 @@ JSON
         bad "menu pty ship default path" "rc=$rc"
     fi
 
+    # 9d. Packing a real (fake-state) container through the menu: the steps show
+    #     live (stdout into a pipe was fully buffered: the screen sat on
+    #     "Packing ..." for a minute and looked frozen), keys pressed while it
+    #     packs are not echoed, and Ctrl-C cancels the packing only - the menu
+    #     stays, and no .part file or /var/tmp/mc-ship-* is left behind.
+    st3="$tmp/home3"; mkdir -p "$st3"
+    sleep 600 & squatter3=$!
+    mkdir -p "$tmp/state3/slow" "$tmp/base3/images/alpine-3.19/rootfs/bin" "$tmp/ctr3/bin" "$tmp/ctr3/app"
+    printf 'base\n' >"$tmp/base3/images/alpine-3.19/rootfs/bin/base"
+    printf 'base\n' >"$tmp/ctr3/bin/base"
+    head -c 64000000 /dev/urandom >"$tmp/ctr3/app/blob" 2>/dev/null
+    printf 'name=alpine-3.19\ntag=alpine:3.19\narch=%s\n' "$(uname -m)" \
+        >"$tmp/base3/images/alpine-3.19/meta"
+    printf 'rootfs=%s\nimage=alpine-3.19\nnet=host\n' "$tmp/ctr3" >"$tmp/state3/slow/config"
+    printf '%s\n' "$tmp/ctr3" >"$tmp/state3/slow/rootfs"
+    printf '/bin/sh\000' >"$tmp/state3/slow/argv"
+    printf '%s\n' "$squatter3" >"$tmp/state3/slow/pid"
+    before=$(ls -d /var/tmp/mc-ship-* 2>/dev/null | wc -l)
+    # 6 Ship, enter Pack, enter container, enter name, enter x86_64; type "zz"
+    # and Ctrl-C while it packs; then esc esc 0.
+    ( sleep 1; printf '6'; sleep 0.6; printf '\r'; sleep 0.6; printf '\r'; sleep 0.6
+      printf '\r'; sleep 0.6; printf '\r'; sleep 0.3; printf 'zz'; sleep 0.2; printf '\003'
+      sleep 3; printf '\033'; sleep 0.6; printf '\033'; sleep 0.6; printf '0'; sleep 1 ) \
+        | timeout 40 script -qec "HOME=$st3 MC_STATE_BASE=$tmp/state3 MC_IMG_BASE=$tmp/base3 $MC menu" /dev/null >"$tmp/tui5c" 2>&1
+    rc=$?
+    kill "$squatter3" 2>/dev/null
+    after=$(ls -d /var/tmp/mc-ship-* 2>/dev/null | wc -l)
+    if grep -aq "Packing cancelled - nothing was saved" "$tmp/tui5c" \
+        && grep -aq "ship: $(uname -m): copying the base" "$tmp/tui5c" \
+        && ! grep -aq "zz" "$tmp/tui5c" && grep -aq "bye." "$tmp/tui5c" \
+        && [ ! -e "$st3/ship/slow.tar.gz.part" ] && [ ! -e "$st3/ship/slow.tar.gz" ] \
+        && [ "$after" -le "$before" ]; then
+        ok "menu (pty): Ship shows its steps live; Ctrl-C cancels the pack, not the menu"
+    else
+        bad "menu pty ship cancel" "rc=$rc part=$(ls "$st3/ship" 2>/dev/null) stage=$before->$after"
+    fi
+
+    # 9e. Same pack, left to finish, opened with sudo: the file goes to the home
+    #     of the user who typed sudo (HOME is /root there, which that user cannot
+    #     open), owned by them, and the page says where to find it.
+    rm -f "$tmp/ctr3/app/blob"; printf 'small\n' >"$tmp/ctr3/app/note"
+    sudo_line=""
+    if [ "$(id -u)" -eq 0 ]; then
+        mkdir -p "$tmp/u4"; chmod 755 "$tmp/u4"
+        printf 'mcsmoke:x:4242:4242::%s:/bin/sh\n' "$tmp/u4" >"$tmp/passwd4"
+        sudo_line="SUDO_USER=mcsmoke SUDO_UID=4242 SUDO_GID=4242 MC_PASSWD_FILE=$tmp/passwd4"
+        sleep 600 & squatter4=$!
+        printf '%s\n' "$squatter4" >"$tmp/state3/slow/pid"
+        ( sleep 1; printf '6'; sleep 0.6; printf '\r'; sleep 0.6; printf '\r'; sleep 0.6
+          printf '\r'; sleep 0.6; printf '\r'; sleep 4; printf '\033'; sleep 0.6; printf '\033'
+          sleep 0.6; printf '0'; sleep 1 ) \
+            | timeout 40 script -qec "$sudo_line HOME=/nonexistent-root MC_STATE_BASE=$tmp/state3 MC_IMG_BASE=$tmp/base3 $MC menu" /dev/null >"$tmp/tui5d" 2>&1
+        rc=$?
+        kill "$squatter4" 2>/dev/null
+        own=$(stat -c %u "$tmp/u4/ship/slow.tar.gz" 2>/dev/null)
+        if [ "$own" = "4242" ] && grep -aq "saved as   $tmp/u4/ship/slow.tar.gz" "$tmp/tui5d" \
+            && grep -aq "your own home, not /root" "$tmp/tui5d" \
+            && grep -aq "runs on    $(uname -m)" "$tmp/tui5d"; then
+            ok "menu (pty): under sudo, Ship saves into the user's own home, owned by them"
+        else
+            bad "menu pty ship sudo home" "rc=$rc owner=$own"
+        fi
+    else
+        note "menu pty ship under sudo (needs root)"
+    fi
+
     # 10. Ship is the "container in one file" screen: pack / unpack / look inside
     ( sleep 1; printf '6'; sleep 0.8; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5 ) \
         | timeout 30 script -qec "$MC menu" /dev/null >"$tmp/tui4" 2>&1
