@@ -156,3 +156,7 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
 - **`smoke-docker.sh`:** **23 PASS / 0 FAIL**.
 - **`local-test.sh` (bản build thử):** bản sửa và `main` 5606fd4 giống hệt từng dòng, `PASS=144 FAIL=7 SKIP=15`.
 
+- **Sửa test (2026-12-19 tối):** trên máy WSL của Tuấn, `sudo make check` → `smoke-ui` 34/1 (`menu pty ship pack`):
+  biến `SUDO_*` của người gõ `sudo` lọt vào test nên Ship lưu vào `~/ship` thật của họ thay vì HOME của test
+  (để lại `bundle.tar.gz` 929 B). `smoke-ui.sh` giờ bỏ `SUDO_*` ở đầu. Sandbox: giả lập `sudo` 35/0/0,
+  root 35/0/0, uid 65534 34/0/1, không còn file sót.

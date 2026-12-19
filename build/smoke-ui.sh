@@ -23,6 +23,10 @@ if [ ! -x "$MC" ]; then
     exit 1
 fi
 
+# `sudo make check` hands the caller's SUDO_* down; Ship would then save into
+# that user's real ~/ship instead of the test's HOME. Tests that want sudo set
+# their own (9e).
+unset SUDO_USER SUDO_UID SUDO_GID SUDO_COMMAND
 tmp=$(mktemp -d /tmp/mc-ui.XXXXXX) || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
