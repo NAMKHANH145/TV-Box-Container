@@ -160,3 +160,33 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
   biến `SUDO_*` của người gõ `sudo` lọt vào test nên Ship lưu vào `~/ship` thật của họ thay vì HOME của test
   (để lại `bundle.tar.gz` 929 B). `smoke-ui.sh` giờ bỏ `SUDO_*` ở đầu. Sandbox: giả lập `sudo` 35/0/0,
   root 35/0/0, uid 65534 34/0/1, không còn file sót.
+
+### 2026-12-20 — test đầy đủ: ba loại chip, Ship qua lại, vận hành (sandbox x86_64 + qemu-user, chưa chạy trên thiết bị)
+
+- **Cách dựng:**
+  - binary aarch64 và armv7l build bằng `zig cc` (musl, static), chạy qua qemu-user (binfmt `F`);
+  - registry HTTPS tự dựng trên `localhost:5443`, xác thực token như Docker Hub, chứa Alpine 3.19.9 thật cho
+    amd64 / arm64 / arm v7 (minirootfs từ `github.com/alpinelinux/docker-alpine`);
+  - qemu-user không tạo được namespace (`clone: Invalid argument`), nên các bước theo CPU (pull, pack, unpack,
+    inspect) chạy bằng chính binary của CPU đó, còn khởi động container dùng binary x86_64 bản thử (bỏ chặn
+    rootfs khác CPU bằng `MC_TEST_ALLOW_FOREIGN`, chỉ có ở bản thử), chương trình bên trong chạy qua binfmt.
+- **Build:** x86_64 / aarch64 / armv7l với `-Wall -Wextra`: 0 warning sau khi sửa 2 chỗ clang chỉ ra
+  (`wizard.c` tràn 32-bit, `bridge.c` khai báo sau nhãn). gcc (glibc static): 0 warning.
+- **Smoke trên cả ba CPU:** `smoke-ui` **35/0/0**, `smoke-docker` **23/0** cho mỗi CPU.
+- **Ma trận Ship (25/25):** pull chọn đúng arm64 / amd64 / arm v7; Mac (aarch64) pack 3 bản → PC (x86_64)
+  unpack, chạy `x86_64`, thấy ghi chú và file 3 MB đúng sha256, ghi thêm dòng → pack 2 bản → Mac unpack cạnh
+  bản gốc, chạy `aarch64`, đủ 2 dòng, bản gốc không đổi; TV Box (armv7l) unpack file 3 bản, chạy `armv7l`;
+  từ chối file không có armv7l (nêu các CPU có trong file, không tạo gì); file cắt cụt bị từ chối, không
+  container dở; unpack lần nữa ra tên mới; xoá container chưa start; không sót thư mục tạm; mọi container xoá được.
+- **Tình huống xấu:** variant bị sửa → `sha256 mismatch`, không tạo container; registry tắt + base đã có →
+  vẫn 2 bản (`from the local copy`); registry tắt + chưa có base → bỏ aarch64 có lý do, vẫn đóng x86_64;
+  `--arch=sparc` → từ chối, không sót gì; thư mục đích không tồn tại → `cannot write`; container đã dừng vẫn pack.
+- **Wrapper Mac (`minicontainer-mac`) với `limactl` giả (máy ảo = chính máy này):** `-o ~/Desktop/...`,
+  `-o` tương đối, `--inspect`, `--unpack` file ngoài home đều đúng, thư mục trung chuyển sạch.
+  Chưa kiểm: Lima thật, bash 3.2 của macOS.
+- **Menu ở 60×20 và 120×40:** tiêu đề luôn hiện, không dòng nào tràn khung.
+- **`local-test.sh` (bản thử x86_64):** `PASS=148 FAIL=7 SKIP=15` (TONG 170). So với `main` 5606fd4 (144/7/15)
+  chỉ khác 4 bài mới, đều PASS; 7 FAIL là các bài cần controller cgroup, giống hệt `main`.
+- **Không kiểm được ở đây:** `apk add` / cài gói và phát lại gói khi ship (không có mạng tới dl-cdn), Lima thật
+  trên Mac, TV Box thật.
+

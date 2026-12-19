@@ -202,7 +202,9 @@ static int ask_ram(long *out) {
         char b[32];
         if (ask("RAM (vd 64M, 1G)", "64M", b, sizeof b) < 0) return -1;
         long v = parse_bytes(b);
-        if (v >= (8L << 20) && v <= (4L << 30)) { *out = v; return 0; }
+        /* long long bound: 4L << 30 overflows a 32-bit long (armv7) and the
+         * check then rejected every value typed by hand there. */
+        if (v >= (8L << 20) && (long long)v <= (4LL << 30)) { *out = v; return 0; }
         printf("  -> RAM must be between 8M and 4G\n");
     }
 }

@@ -45,12 +45,31 @@ All measured numbers refer to the environment recorded in
   hiện `Installing <gói> into <tên> with apk ...` thay vì nguyên câu lệnh `chroot ...`; banner khi vào shell
   ngắn lại cho vừa 80 cột.
 
+### Fixed — tìm ra khi test đầy đủ trên x86_64, aarch64, armv7l và Ship qua lại giữa ba loại chip
+- **Container giải nén từ Ship mà chưa start không xoá được** (`rm` và Remove trong menu báo
+  `invalid persisted container state`, có từ trước). Trạng thái "chưa từng chạy" (pid 0, chưa có cgroup)
+  giờ là hợp lệ; `rm` xoá cả trạng thái lẫn rootfs đã giải nén.
+- **Base cho CPU khác không được dùng lại.** Thông báo nói "downloaded once, then reused" nhưng mỗi lần
+  ship vẫn hỏi registry; mất mạng là bỏ CPU đó dù base đã nằm trong `/var/tmp/mc-base-<cpu>`. Giờ có sẵn thì
+  dùng luôn (`export: base ... from the local copy`), không cần mạng.
+- **`/tmp` bị bỏ khỏi file ship mà không báo.** `/tmp` vẫn không được đóng gói (là chỗ tạm), nhưng ship giờ
+  in `note: /tmp is scratch space and is not packed (N items left behind); keep files to carry in /app`,
+  menu hiện trang riêng cho ghi chú này.
+- `ship --inspect f | head` (hay `| grep -q`) không còn để lại `/var/tmp/mc-ship-*` (SIGPIPE giết tiến trình
+  trước khi dọn; lỗi do stdout line-buffered ở commit trước). `ship` bỏ qua SIGPIPE.
+- `ship --arch=<cpu lạ>` không còn để lại thư mục tạm rỗng.
+- **armv7l (32-bit):** `wizard` so RAM với `4L << 30` - tràn `long` 32-bit, nên mọi giá trị RAM gõ tay đều
+  bị từ chối trên TV Box 32-bit. So bằng `long long`.
+- `bridge.c`: khai báo ngay sau nhãn `fail:` là lỗi biên dịch với gcc cũ (trước C23) - thêm `;`.
+
 ### Tests
 - `smoke-ui.sh` thêm 2 bài PTY (bấm phím thật vào menu): pack hiện tiến độ ngay + Ctrl-C huỷ pack mà không
   thoát menu, không sót `.part`/thư mục tạm, phím gõ trong lúc chờ không bị in; pack dưới `sudo` lưu vào home
   của user, đúng chủ sở hữu. Cả hai đều FAIL trên `main` trước bản sửa.
 - Thêm 1 bài PTY theo luồng (Create → sửa ô → Images → Doctor → Containers → Logs → Esc): tiêu đề không bị cuộn
   mất, ô nhập không rời màn hình menu, con trỏ menu con và Esc về đúng chỗ. FAIL trên `main` trước bản sửa.
+- `test.sh` P4.7b thêm 4 bài: ghi chú `/tmp`, xoá container giải nén chưa start, `--inspect | true` và CPU lạ
+  không để lại thư mục tạm. 3 bài đầu FAIL trên `main` 5606fd4; bài `--inspect` FAIL trên commit Ship trước.
 
 ## Unreleased — ổn định cho demo (branch `fix/on-dinh-demo`)
 

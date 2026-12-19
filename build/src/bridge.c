@@ -257,7 +257,7 @@ int bridge_setup(pid_t child, struct bridge_cfg *bc, char **publish, int npublis
     nat_setup(bc->ip, publish, npublish);
     return 0;
 
-fail:
+fail:;   /* a declaration right after a label is an error before C23 (older gcc) */
     char *del[] = { "ip", "link", "del", host, NULL };
     run_ip(del);
     return -1;

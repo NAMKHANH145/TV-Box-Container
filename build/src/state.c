@@ -676,7 +676,11 @@ int do_rm(const char *id, int force) {
     { char rb[BUF_SIZE_SMALL]; if (read_small(f, rb, sizeof rb) == 0) kill_restart_keeper(atoi(rb)); }
     unlink(f);
 
-    if (!state_rootfs_valid(rootfs) || !state_relationship_valid(cg, pid)) {
+    /* Unpacked from a ship file and never started: pid 0, no cgroup yet. That
+     * is a normal stopped container, not corrupt state; rm refused it, so a
+     * bundle unpacked by mistake could not be removed (menu or CLI). */
+    int never_started = (pid <= 0 && !cg[0]);
+    if (!state_rootfs_valid(rootfs) || (!never_started && !state_relationship_valid(cg, pid))) {
         fprintf(stderr, "invalid persisted container state\n");
         return 1;
     }

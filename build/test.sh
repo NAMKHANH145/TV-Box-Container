@@ -544,11 +544,16 @@ printf '/bin/sleep\0003600\000' > $PT/state/p1/argv
 mkdir -p $PT/p1root/opt/app
 echo portable-marker > $PT/p1root/opt/app/m.txt
 head -c 20000 /dev/urandom > $PT/p1root/opt/app/b.bin
-MC_IMG_BASE=$PT MC_STATE_BASE=$PT/state $MC ship --container p1 --arch=$(uname -m) -o $PT/p.tar.gz >/dev/null 2>&1
+mkdir -p $PT/p1root/tmp && echo scratch > $PT/p1root/tmp/scratch
+MC_IMG_BASE=$PT MC_STATE_BASE=$PT/state $MC ship --container p1 --arch=$(uname -m) -o $PT/p.tar.gz >$PT/pack.log 2>&1
 t "P4.7b ship: the bundle is written" test -s $PT/p.tar.gz
 t "P4.7b ship: the manifest names the CPU it runs on" sh -c "tar xzf $PT/p.tar.gz -O ./manifest.json | grep -q '\"arch\": \"$(uname -m)\"'"
 t "P4.7b ship: the base image is inside, so unpack needs no network" sh -c "tar tzf $PT/p.tar.gz | grep -q 'container-$(uname -m).tar'"
 t "P4.7b ship: unpack rebuilds the container and keeps its files" sh -c "MC_IMG_BASE=$PT MC_STATE_BASE=$PT/state $MC ship --unpack $PT/p.tar.gz >/dev/null 2>&1 && grep -rqs portable-marker $PT/containers/*/rootfs/opt/app/m.txt"
+t "P4.7b ship: says /tmp is not packed instead of dropping it silently" grep -q "/tmp is scratch space and is not packed" $PT/pack.log
+t "P4.7b ship: a container unpacked and never started can be removed" sh -c "MC_IMG_BASE=$PT $MC ship --unpack $PT/p.tar.gz >$PT/u.log 2>&1 && N=\$(sed -n 's/^unpacked: \\([^ ]*\\) .*/\\1/p' $PT/u.log) && [ -n \"\$N\" ] && MC_IMG_BASE=$PT $MC rm \$N >/dev/null 2>&1 && [ ! -e /run/minicontainer/\$N ]"
+t "P4.7b ship: --inspect into a reader that quits early leaves no staging dir" sh -c "n=\$(ls /var/tmp | grep -c mc-ship-); $MC ship --inspect $PT/p.tar.gz | true; sleep 0.3; [ \$(ls /var/tmp | grep -c mc-ship-) -le \$n ]"
+t "P4.7b ship: an unknown CPU is refused and leaves no staging dir" sh -c "n=\$(ls /var/tmp | grep -c mc-ship-); ! MC_IMG_BASE=$PT MC_STATE_BASE=$PT/state $MC ship --container p1 --arch=sparc -o $PT/x.tar.gz >/dev/null 2>&1 && [ \$(ls /var/tmp | grep -c mc-ship-) -le \$n ]"
 rm -rf $PT
 
 echo "=== P4.8: enter a container and come back out ==="

@@ -112,6 +112,20 @@ static int target_base(const char *ref, const char *target, const char *store,
         return -1;
     }
 
+    /* Downloaded for this CPU before: reuse it. It used to be fetched again on
+     * every ship (the registry asked each time), so packing for another CPU
+     * failed offline although the base was right here. */
+    {
+        char cname[BUF_SIZE_MEDIUM], cdir[PATH_MAX], ca[BUF_SIZE_SMALL];
+        store_name(ref, cname, sizeof cname);
+        if (fmt_path(cdir, sizeof cdir, "%s/images/%s", store, cname) == 0 &&
+            dir_arch(cdir, ca, sizeof ca) == 0 && strcmp(ca, target) == 0 &&
+            fmt_path(rootfs, n, "%s/rootfs", cdir) == 0 && access(rootfs, F_OK) == 0) {
+            printf("export: base %s (%s) from the local copy in %s\n", ref, target, store);
+            return 0;
+        }
+    }
+
     if (mkdir_p(store) < 0) return -1;
 
     char old[PATH_MAX] = "";

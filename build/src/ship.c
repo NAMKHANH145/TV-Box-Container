@@ -361,6 +361,7 @@ static volatile sig_atomic_t ship_stop;
 static void ship_on_signal(int sig) { (void)sig; ship_stop = 1; }
 
 int do_ship_container(const char *id, const char *out, const char *archlist) {
+    signal(SIGPIPE, SIG_IGN);                 /* see do_ship_inspect */
     if (!valid_name(id)) {
         fprintf(stderr, "minicontainer: ship: invalid container id\n");
         return 1;
@@ -496,6 +497,7 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
                     fprintf(stderr, "minicontainer: ship: unsupported arch '%s' "
                                     "(supported: x86_64, aarch64, armv7l, riscv64, i386)\n", t);
                     pl_free(&pl);
+                    rmdir(stage);                 /* still empty: nothing staged yet */
                     return 1;
                 }
                 int dup = 0;
@@ -722,6 +724,20 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
     }
     printf("ship: %s -> %s (%d variant%s, base image %s)\n", id, out, nv, nv == 1 ? "" : "s", image);
     printf("      %zu file%s of its own travel with it\n", pl.n, pl.n == 1 ? "" : "s");
+    {   /* /tmp is scratch space and is never packed (see pl_skip). Say so when
+         * it holds something, instead of dropping it without a word. */
+        char tp[PATH_MAX + 8];
+        snprintf(tp, sizeof tp, "%s/tmp", rootfs);
+        DIR *td = opendir(tp);
+        int nt = 0;
+        struct dirent *te;
+        while (td && (te = readdir(td)))
+            if (strcmp(te->d_name, ".") && strcmp(te->d_name, "..")) nt++;
+        if (td) closedir(td);
+        if (nt > 0)
+            printf("ship: note: /tmp is scratch space and is not packed (%d item%s left behind);"
+                   " keep files to carry in /app\n", nt, nt == 1 ? "" : "s");
+    }
     rc = 0;
 out:
     {
@@ -777,6 +793,7 @@ static int ship_variant_pick(const char *stage, const char *want, char *tar, siz
 }
 
 int do_ship_unpack(const char *bundle) {
+    signal(SIGPIPE, SIG_IGN);                 /* see do_ship_inspect */
     char stage[] = "/var/tmp/mc-ship-XXXXXX";
     if (!mkdtemp(stage)) {
         fprintf(stderr, "minicontainer: unpack: mkdtemp: %s\n", strerror(errno));
@@ -1088,6 +1105,9 @@ int do_ship_unpack(const char *bundle) {
 }
 
 int do_ship_inspect(const char *bundle) {
+    /* `ship --inspect f | head` (or grep -q) closed the pipe early: SIGPIPE
+     * killed us before the staging dir was removed. EPIPE on a write is fine. */
+    signal(SIGPIPE, SIG_IGN);
     char stage[] = "/var/tmp/mc-ship-XXXXXX";
     if (!mkdtemp(stage)) {
         fprintf(stderr, "minicontainer: inspect: mkdtemp: %s\n", strerror(errno));

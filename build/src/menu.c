@@ -2706,6 +2706,10 @@ static void ui_act_ship(void) {
             ui_show_text("Packed with warnings (some CPUs skipped)", body);
             continue;
         }
+        if (strstr(body, "is not packed")) {
+            ui_show_text("Packed - /tmp was left out, read the note", body);
+            continue;
+        }
         char done[PATH_MAX + 768];
         uid_t su;
         gid_t sg;
