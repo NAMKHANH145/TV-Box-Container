@@ -90,6 +90,12 @@ int child_fn(void *arg) {
      * stderr is redirected only AFTER setup so setup diagnostics (e.g. an
      * optional /dev node missing) go to the host, not into the app's logs.
      * dup2 clears O_CLOEXEC, so the copies survive execvp. */
+    /* A detached container must not stay in the caller's session and process
+     * group. Started from the menu it shared the menu's foreground group, so
+     * when the menu's terminal went away (quit under sudo's own pty, closed
+     * window) the kernel's SIGHUP killed the app inside (log: "Hangup") and a
+     * `sh -c "python app.py"` container stopped by itself. */
+    if (a->detach) setsid();
     int logged = (a->out_w >= 0);
     if (logged) {
         dup2(a->out_w, 1);

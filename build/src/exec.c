@@ -417,11 +417,11 @@ int do_shell(const char *id, char **cmd) {
     printf("entering %s  (prompt: (%s) %s:...)\n", id, id, host[0] ? host : "container");
     if (want_shell) {
         if (has_app)
-            printf("  workspace: /app (writable; system dirs /, /home, /etc are read-only for uid 65534)\n");
+            printf("  your files go in /app (/, /etc, /home are read-only in here)\n");
         else
-            printf("  writable: /tmp (system dirs /, /home, /etc are read-only for uid 65534)\n");
+            printf("  your files go in /tmp (/, /etc, /home are read-only in here)\n");
     }
-    printf("  type `exit`, Ctrl-D, or `minicontainer` to come back - the container keeps running\n");
+    printf("  `exit` or Ctrl-D to come back; the container keeps running\n");
     fflush(stdout);
 
     /* Ctrl-C inside the shell must interrupt the container command, not us:

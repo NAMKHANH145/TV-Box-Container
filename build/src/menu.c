@@ -68,7 +68,8 @@ static int ui_begin(void) {
     t.c_cc[VTIME] = 0;
     if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &t) != 0) return -1;
     ui_raw_on = 1;
-    atexit(ui_restore);
+    static int at_exit_set;
+    if (!at_exit_set) { atexit(ui_restore); at_exit_set = 1; }   /* once, not per screen */
     signal(SIGINT, ui_on_signal);
     signal(SIGTERM, ui_on_signal);
     static const char seq[] = "\033[?1049h\033[?25l";
@@ -182,7 +183,10 @@ static void ui_body_end(int used, const char *hint, const char *keys) {
     for (int i = 0; i < blanks; i++) putchar('\n');
     ui_rule('-');
     if (has_hint) printf(" %s\n", ui_cut(hint, (size_t)ui_cols - 3));
-    printf(" %s\n", keys);
+    /* No newline after the last row: on a full screen it scrolled everything up
+     * one line, so the header (version, "N running", "NO ROOT - use sudo") was
+     * never visible. The next screen starts with ui_home() anyway. */
+    printf(" %s", ui_cut(keys, (size_t)ui_cols - 2));
     fflush(stdout);
 }
 
@@ -391,8 +395,17 @@ static int ui_ask(const char *prompt, const char *def, char *out, size_t n) {
     char defbuf[UI_LINE];
     snprintf(defbuf, sizeof defbuf, "%s", def ? def : "");
     def = defbuf;
-    ui_restore();
-    printf("\n  %s%s%s%s: ", prompt, *def ? " [" : "", def, *def ? "]" : "");
+    /* Ask on the menu's own last row. Leaving the menu screen for the prompt
+     * made the form vanish behind the old shell history while typing, and the
+     * typed text stayed glued to whatever ran next. */
+    int inline_tui = ui_raw_on;
+    if (inline_tui) {
+        ui_size();
+        printf("\033[%d;1H\033[2K\033[?25h  %s%s%s%s: ", ui_rows, prompt, *def ? " [" : "", def,
+               *def ? "]" : "");
+    } else {
+        printf("\n  %s%s%s%s: ", prompt, *def ? " [" : "", def, *def ? "]" : "");
+    }
     fflush(stdout);
     char buf[UI_LINE];
     size_t l = 0;
@@ -413,7 +426,7 @@ static int ui_ask(const char *prompt, const char *def, char *out, size_t n) {
         if (read(STDIN_FILENO, &c, 1) != 1) break;
         if (c == '\r' || c == '\n') { rc = 0; break; }
         if (c == 27 || c == 3) {                  /* Esc / Ctrl-C: cancel */
-            printf(" (cancelled)\n");
+            printf(inline_tui ? " (cancelled)" : " (cancelled)\n");
             fflush(stdout);
             break;
         }
@@ -438,6 +451,11 @@ static int ui_ask(const char *prompt, const char *def, char *out, size_t n) {
     }
     if (raw_ok) tcsetattr(STDIN_FILENO, TCSAFLUSH, &old);   /* drops any ESC tail */
     if (rc == 0) snprintf(out, n, "%s", l == 0 ? def : buf);
+    if (inline_tui) {
+        printf("\033[?25l");
+        fflush(stdout);
+        return rc;
+    }
     if (ui_begin() != 0) return -1;
     return rc;
 }
@@ -690,7 +708,7 @@ static int ui_count_containers(int *running) {
         if (fmt_path(f, sizeof f, "%s/%s/pid", ui_state_base(), e->d_name) == 0)
             read_small(f, buf, sizeof buf);
         long pid = strtol(buf, NULL, 10);
-        if (pid > 0 && kill((pid_t)pid, 0) == 0) run++;
+        if (pid_running((pid_t)pid)) run++;
     }
     closedir(d);
     if (running) *running = run;
@@ -740,9 +758,12 @@ static int ui_list_containers(char names[][64], char states[][16], char cmds[][9
         snprintf(names[n], 64, "%s", e->d_name);
         if (fmt_path(f, sizeof f, "%s/%s/pid", ui_state_base(), e->d_name) == 0) read_small(f, buf, sizeof buf);
         long pid = strtol(buf, NULL, 10);
-        snprintf(states[n], 16, "%s", (pid > 0 && kill((pid_t)pid, 0) == 0) ? "RUNNING" : "STOPPED");
+        snprintf(states[n], 16, "%s", pid_running((pid_t)pid) ? "RUNNING" : "STOPPED");
         buf[0] = 0;
         if (fmt_path(f, sizeof f, "%s/%s/cmd", ui_state_base(), e->d_name) == 0) read_small(f, buf, sizeof buf);
+        /* the Create form's "keep it up" command is plumbing, not the user's app */
+        if (strstr(buf, "while :; do sleep 3600") && !strncmp(buf, "/bin/sh -c ", 11))
+            snprintf(buf, sizeof buf, "%s", "(idle - nothing running)");
         snprintf(cmds[n], 96, "%s", buf);
         n++;
     }
@@ -1131,9 +1152,10 @@ static void ui_run_simple(const char *a1, const char *a2, const char *a3, const 
 }
 
 /* Run a shell snippet at the real terminal (for the doctor checks). */
-static int ui_shell(const char *cmd) {
+static int ui_shell_titled(const char *title, const char *cmd) {
     ui_restore();
-    printf("\n  $ %s\n\n", cmd);
+    if (title) printf("\n  %s\n\n", title);       /* not the sh -c plumbing */
+    else printf("\n  $ %s\n\n", cmd);
     fflush(stdout);
     int rc = 1;
     pid_t p = fork();
@@ -1153,6 +1175,8 @@ static int ui_shell(const char *cmd) {
     return rc;
 }
 
+static int ui_shell(const char *cmd) { return ui_shell_titled(NULL, cmd); }
+
 /* Scrollable text page (Help, update result). */
 static void ui_text_page(const char *title, const char *const *lines, int n) {
     int top = 0;
@@ -1168,7 +1192,7 @@ static void ui_text_page(const char *title, const char *const *lines, int n) {
         char pos[96];
         if (n > room) snprintf(pos, sizeof pos, "lines %d-%d of %d", top + 1, last, n);
         else snprintf(pos, sizeof pos, "all %d lines", n);
-        ui_body_end(room + 5, pos, "up/down - line   space/enter - page   b - up   esc - back");
+        ui_body_end(last - top + 5, pos, "up/down - line   space/enter - page   b - up   esc - back");
         int k = ui_key();
         if (k == 'q' || k == 0) return;
         if (k == 'D' && top + room < n) top++;
@@ -1198,12 +1222,15 @@ static void ui_container_details(const char *id, struct ui_cfg *c);
 
 static void ui_act_containers(struct ui_cfg *c) {
     int sel = ui_sel[ui_depth];
-    for (;;) {
+    for (int pass = 0;; pass++) {
         char names[UI_ITEMS][64], states[UI_ITEMS][16], cmds[UI_ITEMS][96];
         int n = ui_list_containers(names, states, cmds, UI_ITEMS);
         char status[64];
         ui_status(status, sizeof status);
 
+        /* Emptied by Remove just now: back to the main menu. Opening the Create
+         * form right after removing the last container surprised everyone. */
+        if (n == 0 && pass > 0) return;
         if (n == 0) {
             /* Nothing to list, so the only useful next step is Create. If the
              * user backs out of the form, go to the main menu - re-opening the
@@ -1305,8 +1332,18 @@ static void ui_pkg_record(const char *dir, const char *image, const char *mgr, c
 
 /* Build "<label> <value>" read-only rows from the container's saved config. */
 static void ui_container_details(const char *id, struct ui_cfg *c) {
+    /* One container, one screen loop: after an action (logs, stats, packages,
+     * copy, start/stop, leaving its shell) come back to the same Actions list
+     * with the state re-read. Going back to the container list after each
+     * action made the next key press (a digit) pick another container. */
+    int show_form = 1, last_op = -1;
+    for (;;) {
     char dir[PATH_MAX];
     snprintf(dir, sizeof dir, "%s/%s", ui_state_base(), id);
+    {
+        struct stat dst;
+        if (stat(dir, &dst) != 0) return;            /* removed meanwhile */
+    }
     char cfgp[PATH_MAX];
     snprintf(cfgp, sizeof cfgp, "%s/config", dir);
     char v_image[PATH_MAX + 16] = "", v_net[16] = "", v_ram[32] = "", v_cpu[32] = "", v_pids[32] = "",
@@ -1343,7 +1380,7 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
     if (fmt_path(tmpf, sizeof tmpf, "%s/pid", dir) == 0 && read_small(tmpf, buf, sizeof buf) >= 0) {
         long pid = strtol(buf, NULL, 10);
         snprintf(v_pid, sizeof v_pid, "%ld", pid);
-        snprintf(v_state, sizeof v_state, "%s", (pid > 0 && kill((pid_t)pid, 0) == 0) ? "RUNNING" : "STOPPED");
+        snprintf(v_state, sizeof v_state, "%s", pid_running((pid_t)pid) ? "RUNNING" : "STOPPED");
     }
     if (fmt_path(tmpf, sizeof tmpf, "%s/ip", dir) == 0) read_small(tmpf, v_ip, sizeof v_ip);
 
@@ -1374,10 +1411,11 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
     };
     char status[64];
     ui_status(status, sizeof status);
-    if (ui_form_keys(id, fields, 11, "Actions",
+    if (show_form && ui_form_keys(id, fields, 11, "Actions",
                      "read-only view of the saved config; Actions opens the operations", status,
                      "up/down - move    enter - Actions    esc - back", 0) < 0)
         return;
+    show_form = 0;
 
     /* Actions that make sense for the current state. Entering the shell is the
      * main verb, so it is always the first row (Start & enter when stopped). */
@@ -1412,10 +1450,13 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
         nops++;
     }
     int asel = 0;
+    for (int i = 0; i < nops; i++)
+        if (ops[i] == last_op) asel = i;
     char atitle[128];
     snprintf(atitle, sizeof atitle, "Actions  -  %s  (%s)", id, v_state);
     int ra = ui_menu(atitle, labels, helps, nops, &asel, UI_KEYS, status);
-    if (ra < 0) return;
+    if (ra < 0) return;                              /* esc: back to the list */
+    last_op = ops[ra];
     char inside[UI_LINE] = "/etc/os-release", out[UI_LINE] = "/tmp/container-file";
     char *a[10];
     int m = 0;
@@ -1430,28 +1471,28 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
     case OP_SH:
         if (!running) {
             char *sargv[] = { (char *)ui_self(), (char *)"start", (char *)"--no-enter", (char *)id, NULL };
-            if (ui_run_p(sargv, 0) != 0) return;    /* the error is on screen */
+            if (ui_run_p(sargv, 0) != 0) continue;    /* the error is on screen */
         }
         ui_enter_container(id, NULL);
-        return;
+        continue;
     case OP_RM: {
         char ans[8] = "n";
-        if (ui_ask("remove it? type y to confirm", "n", ans, sizeof ans) < 0) return;
-        if (strcmp(ans, "y") != 0 && strcmp(ans, "Y") != 0) return;
+        if (ui_ask("remove it? type y to confirm", "n", ans, sizeof ans) < 0) continue;
+        if (strcmp(ans, "y") != 0 && strcmp(ans, "Y") != 0) continue;
         a[m++] = (char *)"rm"; a[m++] = (char *)"-f"; a[m++] = (char *)id;
         break;
     }
     case OP_PKG: {
         char pkgs[UI_LINE] = "";
-        if (ui_ask("packages to install (e.g. nano curl)", "", pkgs, sizeof pkgs) < 0) return;
-        if (!pkgs[0]) return;
+        if (ui_ask("packages to install (e.g. nano curl)", "", pkgs, sizeof pkgs) < 0) continue;
+        if (!pkgs[0]) continue;
         if (geteuid() != 0) {
             ui_restore();
             printf("\n  needs root - open the menu with:  sudo %s\n", ui_self());
             fflush(stdout);
             ui_pause();
             (void)ui_begin();
-            return;
+            continue;
         }
         if (!ui_pkg_name_ok(pkgs)) {
             ui_restore();
@@ -1459,7 +1500,7 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
             fflush(stdout);
             ui_pause();
             (void)ui_begin();
-            return;
+            continue;
         }
         char rp[PATH_MAX] = "";
         if (fmt_path(tmpf, sizeof tmpf, "%s/rootfs", dir) != 0 || read_small(tmpf, rp, sizeof rp) < 0 || !rp[0]) {
@@ -1473,7 +1514,7 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
             fflush(stdout);
             ui_pause();
             (void)ui_begin();
-            return;
+            continue;
         }
         char apk_p[PATH_MAX], apt_p[PATH_MAX];
         int has_apk = fmt_path(apk_p, sizeof apk_p, "%s/sbin/apk", rp) == 0 && access(apk_p, X_OK) == 0;
@@ -1484,7 +1525,7 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
             fflush(stdout);
             ui_pause();
             (void)ui_begin();
-            return;
+            continue;
         }
         char cmd[PATH_MAX + UI_LINE + 512];
         if (has_apk)
@@ -1499,13 +1540,16 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
                      "mkdir -p '%s/etc'; cp /etc/resolv.conf '%s/etc/resolv.conf'; fi; "
                      "chroot '%s' /bin/sh -c 'apt-get update && apt-get install -y %s'",
                      rp, rp, rp, rp, pkgs);
-        if (ui_shell(cmd) == 0)
+        char ttl[UI_LINE + 128];
+        snprintf(ttl, sizeof ttl, "Installing %s into %s with %s ...", pkgs, id,
+                 has_apk ? "apk" : "apt-get");
+        if (ui_shell_titled(ttl, cmd) == 0)
             ui_pkg_record(dir, v_image, has_apk ? "apk" : "apt", pkgs);
-        return;
+        continue;
     }
     case OP_CP: {
-        if (ui_ask("path inside the container", inside, inside, sizeof inside) < 0) return;
-        if (ui_ask("path on this machine", out, out, sizeof out) < 0) return;
+        if (ui_ask("path inside the container", inside, inside, sizeof inside) < 0) continue;
+        if (ui_ask("path on this machine", out, out, sizeof out) < 0) continue;
         a[m++] = (char *)"cp";
         static char spec[2 * UI_LINE];
         snprintf(spec, sizeof spec, "%s:%s", id, inside);
@@ -1520,13 +1564,35 @@ static void ui_container_details(const char *id, struct ui_cfg *c) {
      * just change the state column, and a failure shows its own reason. */
     static char body[8192];
     body[0] = 0;
+    {   /* stop/restart can take seconds: say so on the bottom row meanwhile */
+        static const char *const verb[] = { [OP_START] = "starting", [OP_STOP] = "stopping",
+                                            [OP_RESTART] = "restarting", [OP_RM] = "removing" };
+        int o = ops[ra];
+        if ((o == OP_START || o == OP_STOP || o == OP_RESTART || o == OP_RM) && verb[o]) {
+            printf("\033[%d;1H\033[2K  %s %s ...", ui_rows, verb[o], id);
+            fflush(stdout);
+        }
+    }
     int rc = ui_run_quiet(a, body, sizeof body);
+    if (ops[ra] == OP_CP && rc == 0) {
+        struct stat cst;
+        char msg[3 * UI_LINE];
+        if (stat(out, &cst) == 0)
+            snprintf(msg, sizeof msg, "\n  copied  %s:%s\n  to      %s  (%lld bytes)\n", id, inside, out,
+                     (long long)cst.st_size);
+        else
+            snprintf(msg, sizeof msg, "\n  copied  %s:%s\n  to      %s\n", id, inside, out);
+        ui_show_text("Copied", msg);
+        continue;
+    }
     if (ops[ra] == OP_LOGS || ops[ra] == OP_STATS || ops[ra] == OP_INSPECT || ops[ra] == OP_CP) {
         ui_show_text(id, body);
-        return;
+        continue;
     }
     if (rc != 0) ui_show_text("That did not work", body);
+    else if (ops[ra] == OP_RM) return;              /* it is gone: back to the list */
     (void)c;
+    }
 }
 
 
@@ -1643,6 +1709,24 @@ static void ui_act_create(struct ui_cfg *c) {
         f.name[0] = 0;
         start_sel = 1;
     }
+    /* The saved default name is usually the last container made, so it is
+     * taken: show the name the container will really get (app -> app-1)
+     * instead of renaming it behind the user's back after Create. */
+    if (f.name[0]) {
+        char sp[PATH_MAX];
+        struct stat sst;
+        snprintf(sp, sizeof sp, "%s/%s", ui_state_base(), f.name);
+        if (stat(sp, &sst) == 0) {
+            char base[64];
+            snprintf(base, sizeof base, "%s", f.name);
+            for (int k = 1; k < 1000; k++) {
+                char cand[64];
+                snprintf(cand, sizeof cand, "%.50s-%d", base, k);
+                snprintf(sp, sizeof sp, "%s/%s", ui_state_base(), cand);
+                if (stat(sp, &sst) != 0) { snprintf(f.name, sizeof f.name, "%s", cand); break; }
+            }
+        }
+    }
     for (;;) {
         if (ui_form("Create a container", fields, 9, "Create",
                     "", status, start_sel) < 0)
@@ -1650,11 +1734,7 @@ static void ui_act_create(struct ui_cfg *c) {
         char msg[UI_LINE];
         int sel = 0;
         if (ui_cfg_check(&f, msg, sizeof msg, &sel)) break;
-        ui_restore();
-        printf("\n  %s\n", msg);
-        fflush(stdout);
-        ui_pause();                    /* keep the message visible */
-        if (ui_begin() != 0) return;
+        ui_show_text("Not created yet - fix this field", msg);   /* stays in the menu */
         if (sel == 1) f.name[0] = 0;   /* land on the name row, empty, ready to type */
         start_sel = sel;
     }
@@ -1664,7 +1744,11 @@ static void ui_act_create(struct ui_cfg *c) {
      * instant it starts. Hold it open with a shell loop and enter it - "create a
      * container" means "create it and put me inside". */
     int hold = (cmd[0] == 0);
-    if (hold) snprintf(cmd, sizeof cmd, "%s", "/bin/sh -c 'while :; do sleep 3600; done'");
+    /* sleep in the background + wait, with a TERM trap: as PID 1 the shell
+     * ignores an untrapped SIGTERM, so `stop` waited its whole timeout and
+     * the menu sat frozen for seconds on every Stop/Restart. */
+    if (hold) snprintf(cmd, sizeof cmd, "%s",
+                       "/bin/sh -c 'trap \"exit 0\" TERM INT; while :; do sleep 3600 & wait $!; done'");
     int det = atoi(detach) || hold;
     a[n++] = (char *)ui_self();
     a[n++] = (char *)"run";
@@ -2864,6 +2948,11 @@ static void ui_act_help(void) {
 int do_menu(int argc, char **argv) {
     (void)argc;
     (void)argv;
+    /* main() makes every command a child subreaper. For the menu that meant a
+     * container it started (run -d exits at once) was re-parented to the menu,
+     * and after Stop it stayed a zombie child of the menu: kill(pid, 0) still
+     * said yes, so it showed RUNNING until the menu was closed. */
+    prctl(PR_SET_CHILD_SUBREAPER, 0);
     if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
         fprintf(stderr, "minicontainer: `menu` needs an interactive terminal.\n"
                         "  No TTY (CI, or ssh without -t)? use:\n"
@@ -2909,6 +2998,12 @@ int do_menu(int argc, char **argv) {
         int r = ui_menu_ex("What do you want to do?", label, help, 9, &sel, mkeys, status, 4);
         ui_sel[0] = sel;
         if (r < 0) break;
+        /* ui_sel[1] is shared by every submenu: remember the cursor only when
+         * coming back to the same one. Otherwise row 2 picked in Images was
+         * pre-selected in Doctor too, and Enter ran the wrong check. */
+        static int last_sub = -1;
+        if (r != last_sub) ui_sel[1] = 0;
+        last_sub = r;
         ui_depth = 1;
         switch (r) {
         case 0: ui_act_containers(&c); break;

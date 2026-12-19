@@ -273,6 +273,40 @@ JSON
         note "menu pty ship under sudo (needs root)"
     fi
 
+    # 9f. Flow bugs that only showed when moving between screens.
+    #   - every frame ended in a newline, so a full screen scrolled up one row
+    #     and the header ("N running", "NO ROOT - use sudo") was never visible;
+    #   - editing a form field left the menu screen (?1049l) to ask below the
+    #     shell history, so the form vanished while typing;
+    #   - one cursor memory for all submenus: row 2 picked in Images was
+    #     pre-selected in Doctor;
+    #   - after an action (Logs) Esc went back to the container *list*, so the
+    #     next digit picked another container instead of another action.
+    st6="$tmp/state6/flow1"; mkdir -p "$st6"
+    sleep 600 & squatter6=$!
+    printf 'rootfs=/tmp/not-real\nimage=alpine-3.19\nnet=host\n' >"$st6/config"
+    printf '%s\n' "$squatter6" >"$st6/pid"
+    printf 'image=alpine-3.19\nname=app\nram=64M\ncpu=50\nnet=host\ndetach=1\n' >"$tmp/flow.conf"
+    ( sleep 1; printf '2'; sleep 0.6; printf '\033[B'; sleep 0.3; printf '\r'; sleep 0.4
+      printf 'x'; sleep 0.2; printf '\r'; sleep 0.4; printf '\033'; sleep 0.6
+      printf '3'; sleep 0.6; printf '\033[B'; sleep 0.3; printf '\033'; sleep 0.6
+      printf '5'; sleep 0.8; printf '\033'; sleep 0.6
+      printf '1'; sleep 0.6; printf '\r'; sleep 0.6; printf '\r'; sleep 0.6; printf '2'; sleep 1
+      printf '\033'; sleep 0.6; printf '\033'; sleep 0.5; printf '\033'; sleep 0.5; printf '0'; sleep 0.8 ) \
+        | timeout 40 script -qec "MC_UI_CONF=$tmp/flow.conf MC_STATE_BASE=$tmp/state6 MC_IMG_BASE=$tmp/store2 $MC menu" /dev/null >"$tmp/tui14" 2>&1
+    rc=$?
+    kill "$squatter6" 2>/dev/null
+    restores=$(grep -ao $'\033\\[?1049l' "$tmp/tui14" | wc -l)
+    actions=$(grep -ao "Actions  -  flow1  (RUNNING)" "$tmp/tui14" | wc -l)
+    if [ $rc -eq 0 ] && ! grep -aqE 'q - quit'$'\r''?$' "$tmp/tui14" \
+        && [ "$restores" -eq 1 ] && grep -aq "name \[app\]: x" "$tmp/tui14" \
+        && grep -aqF $'\033[7m     1  Run all checks' "$tmp/tui14" \
+        && [ "$actions" -ge 2 ]; then
+        ok "menu (pty): header stays on screen, prompts stay in the menu, cursor and Esc go where expected"
+    else
+        bad "menu pty flow" "rc=$rc restores=$restores actions=$actions"
+    fi
+
     # 10. Ship is the "container in one file" screen: pack / unpack / look inside
     ( sleep 1; printf '6'; sleep 0.8; printf 'q'; sleep 0.5; printf 'q'; sleep 0.5 ) \
         | timeout 30 script -qec "$MC menu" /dev/null >"$tmp/tui4" 2>&1

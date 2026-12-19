@@ -133,3 +133,26 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
 - **`local-test.sh` (bản build thử):** bản sửa và `main` 5606fd4 giống hệt từng dòng: `PASS=144 FAIL=7 SKIP=15`
   (7 FAIL là các bài cần controller cgroup v2) → không có hồi quy.
 - **Còn phải làm trên TV Box / laptop Khánh:** pack `x86_64 + aarch64` có mạng thật, `test.sh`, `smoke-ui.sh`.
+
+### 2026-12-19 (tiếp) — test theo luồng người dùng bằng PTY + giả lập màn hình
+
+- **Cách đo:** driver Python mở menu trong pty 24×80, giả lập màn hình bằng `pyte` (có thêm alt-screen `?1049`
+  như xterm), bấm phím theo kịch bản và chụp màn hình sau mỗi bước. Image Alpine 3.19.9 thật (minirootfs lấy
+  từ `github.com/alpinelinux/docker-alpine`, nạp bằng `pull --offline`); container chạy thật bằng bản build
+  thử (bỏ ghi controller cgroup). `apk add` không có mạng (dl-cdn bị chặn ở sandbox).
+- **Lỗi tìm được trên `main` 5606fd4 (+ commit Ship trước):** tiêu đề bị cuộn mất; form biến mất khi sửa ô;
+  Esc sau Logs về danh sách; con trỏ Images rò sang Doctor; Stop container mặc định mất 3,1 s không báo gì;
+  sau Stop menu vẫn báo RUNNING (zombie do subreaper); xoá container cuối tự mở Create; Copy báo
+  `(it printed nothing)`; Install packages in câu lệnh `chroot`; tên mặc định trùng bị đổi sau khi Create.
+- **SIGHUP:** container `sh -c 'sleep 3600; echo app-exited'` chạy `run -d` từ một session leader trên pty
+  (giống menu dưới `sudo`), rồi session đó thoát: `main` gốc → **STOPPED**, log `Hangup` + `app-exited`;
+  bản sửa → **RUNNING**, log trống. Tạo qua menu rồi thoát menu: `main` gốc log `Hangup`, bản sửa không.
+  (Dựng bằng `script -qec` không tái hiện được nên chưa đưa vào `test.sh`.)
+- **Luồng dài sau khi sửa (một mạch, không lỗi):** Create → shell → exit → Create lần 2 (form hiện sẵn
+  `hup4-1`) → Containers → Restart → Ship pack → Unpack → Start & enter bản giải nén (`/etc/alpine-release`
+  = `3.19.9`) → exit về Actions → Remove → Quit. Stop: 0,02 s, Actions hiện STOPPED ngay.
+- **`smoke-ui.sh`:** **35 PASS / 0 FAIL / 0 SKIP** (root, chạy 3 lần liền đều vậy); non-root (uid 65534)
+  **34 PASS / 0 FAIL / 1 SKIP**. Bài luồng mới FAIL trên `main` 5606fd4 (`restores=2 actions=1`).
+- **`smoke-docker.sh`:** **23 PASS / 0 FAIL**.
+- **`local-test.sh` (bản build thử):** bản sửa và `main` 5606fd4 giống hệt từng dòng, `PASS=144 FAIL=7 SKIP=15`.
+

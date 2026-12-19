@@ -18,10 +18,39 @@ All measured numbers refer to the environment recorded in
   `sudo` (theo `SUDO_UID`), thuộc quyền người đó; trang kết quả ghi rõ `runs on <các CPU>` và lệnh `ls`
   để tìm lại. Home đọc thẳng từ `/etc/passwd` (không dùng `getpwuid`, để bản static vẫn 0 warning).
 
+### Fixed — lỗi chỉ lộ ra khi dùng nhiều tính năng liền nhau (test theo luồng bằng PTY)
+- **Container tạo từ menu bị giết khi terminal của menu đóng.** Tiến trình đầu của container chạy nền vẫn
+  nằm chung session/process group với menu. Thoát menu dưới `sudo` (sudo có pty riêng) hoặc đóng cửa sổ
+  terminal → kernel gửi SIGHUP → app bên trong chết (log ghi `Hangup`), container `sh -c "python app.py"`
+  tự chuyển STOPPED. Giờ container chạy nền gọi `setsid()` trước khi exec.
+- **Menu báo RUNNING cho container đã dừng.** `main()` đặt mọi lệnh làm child subreaper, nên container do menu
+  tạo được gán làm con của menu; sau Stop nó thành zombie, `kill(pid,0)` vẫn báo sống tới khi thoát menu.
+  Menu tắt subreaper và kiểm tra bằng `pid_running()` (bỏ qua zombie).
+- **Dòng tiêu đề menu (`N running`, `NO ROOT - use sudo`) không bao giờ hiện.** Mỗi khung kết thúc bằng một
+  dấu xuống dòng nên màn hình đầy bị cuộn lên một dòng.
+- **Sửa một ô trong form làm form biến mất.** Ô nhập giờ nằm ở dòng cuối của chính menu, không thoát ra
+  màn hình terminal cũ; chữ gõ không còn dính vào dòng in tiếp theo.
+- **Sau một thao tác trên container, Esc về nhầm màn hình.** Logs/Stats/Inspect/Copy/Start/Stop/Restart/
+  cài gói/thoát shell giờ quay về đúng màn hình Actions của container đó (trạng thái đọc lại). Trước đây
+  về danh sách, nên phím số bấm tiếp chọn nhầm container khác. Remove xong thì về danh sách; xoá container
+  cuối thì về menu chính thay vì tự mở form Create.
+- **Con trỏ của menu con bị rò sang menu khác** (chọn dòng 2 ở Images → vào Doctor cũng đang ở dòng 2,
+  Enter chạy nhầm mục). Đổi menu con thì con trỏ về dòng 1.
+- **Stop/Restart container mặc định đứng hình 3 giây.** Lệnh "giữ container sống" của Create không bắt
+  SIGTERM (PID 1 bỏ qua tín hiệu không có handler) nên `stop` phải chờ hết thời gian chờ. Giờ dừng ngay; menu
+  hiện `stopping <tên> ...` trong lúc chờ. Danh sách ghi `(idle - nothing running)` thay cho câu lệnh nội bộ.
+- **Create đặt lại tên sau lưng người dùng.** Tên mặc định đã có container thì form hiện sẵn tên trống
+  (`app-1`) trước khi bấm Create. Lỗi kiểm tra form hiện trong menu, không nhảy ra terminal.
+- Copy a file out báo `copied <id>:<path> to <file> (N bytes)` thay vì `(it printed nothing)`; Install packages
+  hiện `Installing <gói> into <tên> with apk ...` thay vì nguyên câu lệnh `chroot ...`; banner khi vào shell
+  ngắn lại cho vừa 80 cột.
+
 ### Tests
 - `smoke-ui.sh` thêm 2 bài PTY (bấm phím thật vào menu): pack hiện tiến độ ngay + Ctrl-C huỷ pack mà không
   thoát menu, không sót `.part`/thư mục tạm, phím gõ trong lúc chờ không bị in; pack dưới `sudo` lưu vào home
   của user, đúng chủ sở hữu. Cả hai đều FAIL trên `main` trước bản sửa.
+- Thêm 1 bài PTY theo luồng (Create → sửa ô → Images → Doctor → Containers → Logs → Esc): tiêu đề không bị cuộn
+  mất, ô nhập không rời màn hình menu, con trỏ menu con và Esc về đúng chỗ. FAIL trên `main` trước bản sửa.
 
 ## Unreleased — ổn định cho demo (branch `fix/on-dinh-demo`)
 
