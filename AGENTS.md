@@ -1,4 +1,4 @@
-# AGENTS.md — Bàn giao dự án minicontainer (`v2.4.1`)
+# AGENTS.md — Bàn giao dự án minicontainer (`v2.5.0`)
 
 > Đọc file này trước khi làm bất cứ gì. `minicontainer` là container runtime zero-daemon bằng C
 > cho TV Box Amlogic S905W (`aarch64`, 1.8 GB RAM, kernel `6.18.38-meson64`, cgroup v2) và Linux `x86_64`.
@@ -12,11 +12,11 @@
 5. `CHANGELOG.md` & `progress/VERIFICATION_LOG.md` — thay đổi và số đo kiểm chứng thật.
 6. `progress/HISTORY.md` — tóm tắt lịch sử Phase 1–16 và các phiên bản cũ.
 
-## 2. Trạng thái v2.4.1 (2026-12-20)
+## 2. Trạng thái v2.5.0 (2026-12-20)
 
 - **Nền Slim-First (`v2.4.0`):** lõi `toi-gian` + UX/`ship`/`shipwheel`/`mac/`/`TEST_HEAVY/` +
   khôi phục có chọn lọc `catalog/` v2 (16 image, 5 nhóm), `--seccomp=strict`, `docker run` facade.
-- **Cập nhật `v2.4.1`:**
+- **Cập nhật `v2.5.0`:**
   - Báo lỗi rõ `needs root` (kèm lệnh `sudo`), kiểm tra quyền `o+x` trên đường dẫn rootfs, `umask(022)`, bỏ `Quick Run` khỏi menu.
   - Tự tạo workspace `/app` (`0755`, `65534:65534`) khi không bật `--read-only`; `shell` tự `cd /app`.
   - Gộp 1 lần nhấn Enter trong `Doctor -> Run all checks`.

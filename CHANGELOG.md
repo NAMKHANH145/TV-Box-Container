@@ -3,7 +3,7 @@
 All measured numbers refer to the environment recorded in
 [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md). Hardware-only claims are marked.
 
-## 2.4.1 — 2026-12-20 (ổn định demo/PTY, workspace `/app`, cài gói TUI & `ship` đa CPU)
+## 2.5.0 — 2026-12-20 (ổn định demo/PTY, workspace `/app`, cài gói TUI & `ship` đa CPU)
 
 ### Added
 - **Workspace `/app` mặc định** (`0755`, chủ `65534:65534`) được tự tạo khi không bật `--read-only`;
@@ -51,7 +51,7 @@ All measured numbers refer to the environment recorded in
   `5 Doctor`, `6 Ship`, `7 Update`, `8 Help`, `0 Quit`.
 - **Tài liệu:** chuyển và rút gọn toàn bộ tài liệu Markdown chính (`README.md`, `GUIDE.md`,
   `COMPAT.md`, `FINAL.md`, `SECURITY.md`, `CONTRIBUTING.md`, `REPRODUCIBLE.md`, `CODE_OF_CONDUCT.md`,
-  `catalog/README.md`, mẫu Issue/PR) sang tiếng Việt ngắn gọn, đồng bộ với `v2.4.1`.
+  `catalog/README.md`, mẫu Issue/PR) sang tiếng Việt ngắn gọn, đồng bộ với `v2.5.0`.
 
 ## 2.4.0 — Slim-First integration (`main`, 2026-12-16)
 

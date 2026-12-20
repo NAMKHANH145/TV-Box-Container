@@ -1,4 +1,4 @@
-# FINAL.md — Kiến trúc hệ thống `minicontainer` (`v2.4.1`)
+# FINAL.md — Kiến trúc hệ thống `minicontainer` (`v2.5.0`)
 
 Tài liệu tóm tắt kiến trúc hiện tại theo đúng mã nguồn trong `build/src/`: triết lý thiết kế, bản đồ module, luồng syscall của `run`, cơ chế chính và các bẫy kernel cần nhớ. Cách sử dụng xem [GUIDE.md](GUIDE.md), số liệu đo thực tế xem [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md).
 
@@ -31,7 +31,7 @@ Nhân Linux      : clone · setns · mount · chroot · cgroupfs · prctl · sec
 | Mạng | `bridge.c` | Mạng `isolated` (bật `lo`) và `bridge` (`mcbr0` `10.88.0.1/16`, `veth`, DNAT `PREROUTING`/`OUTPUT`, `route_localnet`, MASQUERADE, `/etc/hosts`) |
 | Image & build | `img.c`, `pull.c`, `registry.c`, `layer.c`, `build.c`, `delta.c`, `multiarch.c` | Kho image `/var/lib/minicontainer/images`, tải OCI HTTPS + kiểm tra SHA-256 + tiếp nối tải (`curl -C -`), giải nén an toàn, build từ `Dockerfile`, giữ `manifest` để diff |
 | Chuyển máy đa CPU | `ship.c`, `shipwheel.c` | Đóng gói container theo 1 hoặc nhiều CPU (`x86_64`, `aarch64`, `armv7l`, `riscv64`), lọc ELF đa CPU, đi đệ quy `apk info -q -R`, giữ DB gói đích sạch, tái cài gói native khi `unpack`, tải wheel Python đúng libc/CPU đích |
-| Tiêu đề & JSON chung | `common.h`, `cgroup_v2.h`, `namespace_setup.h`, `shipwheel.h`, `jsmn.h`, `json.c` | Định nghĩa `MC_VERSION` (`2.4.1`), `struct cfg`, parser JSON 1 header (`jsmn`), giao diện nội bộ |
+| Tiêu đề & JSON chung | `common.h`, `cgroup_v2.h`, `namespace_setup.h`, `shipwheel.h`, `jsmn.h`, `json.c` | Định nghĩa `MC_VERSION` (`2.5.0`), `struct cfg`, parser JSON 1 header (`jsmn`), giao diện nội bộ |
 
 ## 4. Luồng chạy của `run`
 

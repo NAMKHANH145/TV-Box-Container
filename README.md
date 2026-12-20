@@ -1,4 +1,4 @@
-# minicontainer (`v2.4.1`)
+# minicontainer (`v2.5.0`)
 
 [![Build and Release](https://github.com/NAMKHANH145/TV-Box-Container/actions/workflows/build.yml/badge.svg)](https://github.com/NAMKHANH145/TV-Box-Container/actions/workflows/build.yml)
 
@@ -57,7 +57,7 @@ Gõ sai lệnh sẽ có gợi ý (`did you mean:`). Các lệnh cần root đề
 | Dọn dung lượng | `gc [--dry-run] [--all]` |
 | Trợ giúp | `minicontainer help <lệnh>` · `minicontainer --help` |
 
-## Điểm mới ở `v2.4.1`
+## Điểm mới ở `v2.5.0`
 
 - **Workspace `/app` mặc định ghi được** (chủ `65534:65534`) khi không bật `--read-only`; `shell` tự `cd /app` và giải thích rõ quyền ghi.
 - **Cài gói trực tiếp trong menu (`Containers → <id> → Actions → Install packages`)**: chạy `apk`/`apt` trên máy chủ, lưu danh sách `packages` và tự sinh `Dockerfile` để tái tạo đúng gói khi chuyển sang CPU khác.
@@ -122,7 +122,7 @@ Kiểm thử đầy đủ (cần `root` + cgroup v2): `bash build/local-test.sh`
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Quy tắc đóng góp và kiểm thử |
 | [AGENTS.md](AGENTS.md) | Hướng dẫn bàn giao dự án cho cộng tác viên và AI agent |
 | [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md) | Số liệu kiểm chứng thực tế trên phần cứng |
-| [progress/HISTORY.md](progress/HISTORY.md) | Tóm tắt lịch sử `v1.0.0` → `v2.4.1` |
+| [progress/HISTORY.md](progress/HISTORY.md) | Tóm tắt lịch sử `v1.0.0` → `v2.5.0` |
 
 ## Giấy phép
 

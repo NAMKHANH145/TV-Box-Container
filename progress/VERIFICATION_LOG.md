@@ -114,7 +114,7 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
   `needs root` và in lại lệnh với `sudo`.
 - **Còn phải làm trên TV Box trước demo:** `test.sh`, `smoke-ui.sh`, tạo container qua menu với `sudo minicontainer`.
 
-## `v2.4.1` — UX, workspace `/app` & `ship` đa CPU (2026-12-19..20)
+## `v2.5.0` — UX, workspace `/app` & `ship` đa CPU (2026-12-19..20)
 
 ### 1. CI 4 kiến trúc (`muslcc`, GitHub Actions run `50390755036`, commit `5606fd4`, gate `368 640 B`)
 
@@ -137,5 +137,5 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
 - **PTY & SIGHUP (`pyte` 24×80, `60×20`, `120×40`):** container chạy nền gọi `setsid()` nên vẫn `RUNNING` khi thoát menu hoặc đóng terminal; `Stop` tức thì (`0,02 s`), không báo nhầm zombie; `Ctrl-C` khi pack chỉ huỷ pack (`rc=130`, 0 tệp `.part`, 0 thư mục tạm); `sudo` lưu vào `~/ship/` của user.
 - **Ma trận 3 CPU (`x86_64`, `aarch64`, `armv7l` qua `zig cc` + `qemu-user` + registry local):** **25/25** ca `ship` chéo đạt, tái sử dụng base offline, từ chối tệp cắt cụt/sai hash, xoá được container giải nén chưa `start`, tên tệp chứa khoảng trắng/`+` bị chặn và hỏi lại.
 - **WSL `x86_64` (`6ab3934` / `b2bd92a`):** `smoke-docker.sh` **23/0**, `smoke-ui.sh` **36/0/0** (non-root **35/0/1**), `local-test.sh` **168 PASS / 0 FAIL / 3 SKIP**; 0 warning trên cả 3 CPU (`x86_64`, `aarch64`, `armv7l`).
-- **Laptop `x86_64` (`v2.4.1` sau hợp nhất `b2bd92a`, `6.8.0-124-generic`):** `smoke-docker.sh` **23/0**, `smoke-ui.sh` **35/0/1** (non-root), kiểm thử PTY thật dưới `sudo` **15/15 PASS** (container sống sau khi đóng PTY & thoát menu, từ chối tên `x86_64 + aarch64` và hỏi lại, lưu vào `~/ship/` thuộc `uid=1000`, `rm` container giải nén chưa `start`, `stop` `0.10 s`).
+- **Laptop `x86_64` (`v2.5.0` sau hợp nhất `b2bd92a`, `6.8.0-124-generic`):** `smoke-docker.sh` **23/0**, `smoke-ui.sh` **35/0/1** (non-root), kiểm thử PTY thật dưới `sudo` **15/15 PASS** (container sống sau khi đóng PTY & thoát menu, từ chối tên `x86_64 + aarch64` và hỏi lại, lưu vào `~/ship/` thuộc `uid=1000`, `rm` container giải nén chưa `start`, `stop` `0.10 s`).
 

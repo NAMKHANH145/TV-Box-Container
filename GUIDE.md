@@ -1,4 +1,4 @@
-# GUIDE.md — Hướng dẫn sử dụng `minicontainer` (`v2.4.1`)
+# GUIDE.md — Hướng dẫn sử dụng `minicontainer` (`v2.5.0`)
 
 Hướng dẫn ngắn gọn cho người dùng và người triển khai: cài đặt, menu TUI, các lệnh CLI chính, mạng, `ship` đa CPU, kiểm thử và xử lý sự cố. Kiến trúc nội bộ xem [FINAL.md](FINAL.md).
 

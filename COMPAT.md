@@ -1,4 +1,4 @@
-# COMPAT.md — Yêu cầu tương thích (`v2.4.1`)
+# COMPAT.md — Yêu cầu tương thích (`v2.5.0`)
 
 `minicontainer` là container runtime cho Linux, không hỗ trợ hệ điều hành khác hay cgroup v1. Nếu một điều kiện bắt buộc bị thiếu, `minicontainer check` sẽ báo `MISSING` kèm dòng `fix:` và thoát với mã khác 0.
 
@@ -38,8 +38,8 @@
 |---|---|
 | Rootfs Buildroot / Alpine / glibc | Có (xử lý được symlink tuyệt đối `/bin/sh -> /bin/busybox`; ảnh glibc cần tự kèm loader/lib) |
 | Lưu trữ image & đổi gốc | Kho image dùng overlayfs; runtime đổi gốc bằng `chroot` (không dùng `pivot_root` do `EPERM` dưới userns) |
-| Ghi bên trong container | Thư mục hệ thống thuộc root máy chủ nên chỉ đọc với UID `65534`. Từ `v2.4.1`, runtime tự tạo `/app` (`0755`, `65534:65534`) khi không bật `--read-only`; ngoài ra có thể ghi `/tmp` hoặc dùng `-v` |
-| Đường dẫn tới rootfs | Mọi thư mục cha phải có bit thực thi `o+x` để UID `65534` đi qua được (bản `v2.4.1` báo rõ thư mục chặn thay vì `Permission denied` chung chung) |
+| Ghi bên trong container | Thư mục hệ thống thuộc root máy chủ nên chỉ đọc với UID `65534`. Từ `v2.5.0`, runtime tự tạo `/app` (`0755`, `65534:65534`) khi không bật `--read-only`; ngoài ra có thể ghi `/tmp` hoặc dùng `-v` |
+| Đường dẫn tới rootfs | Mọi thư mục cha phải có bit thực thi `o+x` để UID `65534` đi qua được (bản `v2.5.0` báo rõ thư mục chặn thay vì `Permission denied` chung chung) |
 | `--read-only` | Khoá chỉ đọc rootfs, gắn tmpfs cho `/tmp`, `/run`, `/dev/shm` |
 | Image tự hạ quyền (`nginx`, `mosquitto`) | Lỗi `setgroups`/`initgroups: EPERM` do userns 1-UID; cần cấu hình chạy `user root` bên trong |
 | `--device=SRC[:DST[:rwm]]` | Bind-mount node char/block có sẵn; ánh xạ container gid 0 sang host gid của thiết bị (các thiết bị phải cùng gid). Node `0600 root:root` vẫn `EACCES`. `:r` chỉ khoá ở mức mount, không có device-cgroup allowlist |
@@ -70,7 +70,7 @@
 
 Chi tiết từng bộ test và số liệu xem [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md):
 
-- **CI `v2.4.1` / `5606fd4` (4 arch `musl` static, gate `368,640 B`):** `x86_64` `309,160 B`, `riscv64` `317,616 B`, `armv7l` `321,012 B`, `aarch64` `329,656 B` (đều dưới ngưỡng 360 KiB).
+- **CI `v2.5.0` / `5606fd4` (4 arch `musl` static, gate `368,640 B`):** `x86_64` `309,160 B`, `riscv64` `317,616 B`, `armv7l` `321,012 B`, `aarch64` `329,656 B` (đều dưới ngưỡng 360 KiB).
 - **TV Box S905W (`aarch64`, kernel `6.18.38-meson64`, 1.8 GB RAM):** `test.sh` **166/0/1**, `test-compat.sh` **13/0/1**, `smoke-ui.sh` **30/0/0**, `smoke-docker.sh` **23/0**, `bench.sh` 1000 lượt **P50=63 / P95=73 / P99=78 ms**, stress 20x SIGINT **0 rò rỉ**. Đã kiểm chứng `ship --unpack` chéo từ laptop tự cài lại `nano` native `aarch64`.
 - **Laptop `x86_64` (Ubuntu, kernel `6.8.0-124-generic`):** `local-test.sh` **163/0/4**, `test-compat.sh` **13/0/1**, `smoke-ui.sh` **32/0/0**, `smoke-docker.sh` **23/0**, `bench.sh` 1000 lượt **P50=3 / P95=5 / P99=6 ms**.
 - **Fedora 44 `x86_64` (`homeserver`, kernel `7.2.9-200.fc44.x86_64`):** `test-compat.sh` **13/0/1**, `bench.sh` 1000 lượt **P50=19 / P95=24 / P99=26 ms**, `TEST_HEAVY` chiều `aarch64 -> x86_64` **6/0**.
