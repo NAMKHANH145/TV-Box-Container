@@ -27,7 +27,7 @@ jobs:
         run: MC=build/minicontainer sh build/smoke-docker.sh
       # Lop UX CLI: help nhom, menu tuong tac (qua pty), setup lan dau.
       - name: CLI/UX menu + setup (khong can root)
-        run: MC=build/minicontainer sh build/smoke-ui.sh
+        run: MC=build/minicontainer bash build/smoke-ui.sh
 
       - name: install.sh smoke (fake local release)
         run: |
