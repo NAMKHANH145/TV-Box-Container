@@ -22,7 +22,7 @@ Không giả lập: Virtualization.framework chạy kernel đúng chip của Mac
 ```bash
 brew install lima                       # https://brew.sh nếu chưa có Homebrew
 git clone https://github.com/NAMKHANH145/TV-Box-Container.git ~/TV-Box-Container
-cd ~/TV-Box-Container && git checkout herychu
+cd ~/TV-Box-Container
 ./mac/minicontainer-mac setup           # tạo VM (vài phút lần đầu), build, cài, chạy `check`
 sudo ln -sf "$PWD/mac/minicontainer-mac" /usr/local/bin/minicontainer-mac   # tuỳ chọn
 ```

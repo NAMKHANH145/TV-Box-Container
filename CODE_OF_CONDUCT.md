@@ -1,7 +1,4 @@
-# Code of Conduct
+# Quy tắc ứng xử (`CODE_OF_CONDUCT.md`)
 
-This project follows the [Contributor Covenant](https://www.contributor-covenant.org/) v2.1.
-Be respectful, constructive, and inclusive. Harassment, trolling, or personal attacks
-are not tolerated. Report issues to the maintainer via GitHub.
-
-Full text: https://www.contributor-covenant.org/version/2/1/code_of_conduct/
+Dự án áp dụng [Contributor Covenant](https://www.contributor-covenant.org/) v2.1.
+Mọi trao đổi cần tôn trọng, xây dựng và thẳng thắn vào vấn đề kỹ thuật. Các hành vi quấy rối hoặc công kích cá nhân không được chấp nhận. Vui lòng báo cáo cho người duy trì dự án qua GitHub.

@@ -3,97 +3,55 @@
 All measured numbers refer to the environment recorded in
 [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md). Hardware-only claims are marked.
 
-## Unreleased — Ship ổn định qua menu (branch `fix/ship-on-dinh`)
+## 2.4.1 — 2026-12-20 (ổn định demo/PTY, workspace `/app`, cài gói TUI & `ship` đa CPU)
 
-### Fixed
-- **Pack trong menu không còn "đứng hình".** stdout của tiến trình con đi qua pipe nên bị đệm cả khối:
-  màn hình nằm im ở `Packing ...` tới khi xong (cả phút nếu phải tải base cho CPU khác). Giờ stdout
-  luôn line-buffered và `ship` in từng bước (lấy base cho CPU, chép base + file riêng, nén).
-- **Ctrl-C lúc pack chỉ huỷ việc pack.** Trước đây nó giết luôn menu và để lại `<ten>.tar.gz.part` cùng
-  `/var/tmp/mc-ship-*`. Giờ menu còn nguyên, hiện `Packing cancelled - nothing was saved`; `ship` tự dọn
-  thư mục tạm và thoát mã 130.
-- **Phím bấm trong lúc chờ không còn bị in rác lên màn hình (`^[^[1`) và không bị menu đọc lại sau khi pack
-  xong** (tắt echo trong lúc pack, xả bộ đệm phím khi quay lại menu).
-- **Mở menu bằng `sudo`, file pack không còn "mất" trong `/root/ship`.** File vào `~/ship` của người gõ
-  `sudo` (theo `SUDO_UID`), thuộc quyền người đó; trang kết quả ghi rõ `runs on <các CPU>` và lệnh `ls`
-  để tìm lại. Home đọc thẳng từ `/etc/passwd` (không dùng `getpwuid`, để bản static vẫn 0 warning).
+### Added
+- **Workspace `/app` mặc định** (`0755`, chủ `65534:65534`) được tự tạo khi không bật `--read-only`;
+  `shell` tự `cd /app` và in hướng dẫn quyền ghi rõ ràng.
+- **Cài gói hệ thống qua TUI** (`Containers -> <id> -> Actions -> Install packages (apk / apt)`):
+  cài bằng `chroot` ở host, ghi nhận `packages` và tự sinh `Dockerfile` trong state dir.
+- **Tự cài lại gói native khi `ship --unpack`**: mang theo `packages`/`Dockerfile` trong gói và
+  chạy `apk add --no-cache` / `apt-get install -y` đúng CPU đích.
 
-### Fixed — lỗi chỉ lộ ra khi dùng nhiều tính năng liền nhau (test theo luồng bằng PTY)
-- **Container tạo từ menu bị giết khi terminal của menu đóng.** Tiến trình đầu của container chạy nền vẫn
-  nằm chung session/process group với menu. Thoát menu dưới `sudo` (sudo có pty riêng) hoặc đóng cửa sổ
-  terminal → kernel gửi SIGHUP → app bên trong chết (log ghi `Hangup`), container `sh -c "python app.py"`
-  tự chuyển STOPPED. Giờ container chạy nền gọi `setsid()` trước khi exec.
-- **Menu báo RUNNING cho container đã dừng.** `main()` đặt mọi lệnh làm child subreaper, nên container do menu
-  tạo được gán làm con của menu; sau Stop nó thành zombie, `kill(pid,0)` vẫn báo sống tới khi thoát menu.
-  Menu tắt subreaper và kiểm tra bằng `pid_running()` (bỏ qua zombie).
-- **Dòng tiêu đề menu (`N running`, `NO ROOT - use sudo`) không bao giờ hiện.** Mỗi khung kết thúc bằng một
-  dấu xuống dòng nên màn hình đầy bị cuộn lên một dòng.
-- **Sửa một ô trong form làm form biến mất.** Ô nhập giờ nằm ở dòng cuối của chính menu, không thoát ra
-  màn hình terminal cũ; chữ gõ không còn dính vào dòng in tiếp theo.
-- **Sau một thao tác trên container, Esc về nhầm màn hình.** Logs/Stats/Inspect/Copy/Start/Stop/Restart/
-  cài gói/thoát shell giờ quay về đúng màn hình Actions của container đó (trạng thái đọc lại). Trước đây
-  về danh sách, nên phím số bấm tiếp chọn nhầm container khác. Remove xong thì về danh sách; xoá container
-  cuối thì về menu chính thay vì tự mở form Create.
-- **Con trỏ của menu con bị rò sang menu khác** (chọn dòng 2 ở Images → vào Doctor cũng đang ở dòng 2,
-  Enter chạy nhầm mục). Đổi menu con thì con trỏ về dòng 1.
-- **Stop/Restart container mặc định đứng hình 3 giây.** Lệnh "giữ container sống" của Create không bắt
-  SIGTERM (PID 1 bỏ qua tín hiệu không có handler) nên `stop` phải chờ hết thời gian chờ. Giờ dừng ngay; menu
-  hiện `stopping <tên> ...` trong lúc chờ. Danh sách ghi `(idle - nothing running)` thay cho câu lệnh nội bộ.
-- **Create đặt lại tên sau lưng người dùng.** Tên mặc định đã có container thì form hiện sẵn tên trống
-  (`app-1`) trước khi bấm Create. Lỗi kiểm tra form hiện trong menu, không nhảy ra terminal.
-- Copy a file out báo `copied <id>:<path> to <file> (N bytes)` thay vì `(it printed nothing)`; Install packages
-  hiện `Installing <gói> into <tên> with apk ...` thay vì nguyên câu lệnh `chroot ...`; banner khi vào shell
-  ngắn lại cho vừa 80 cột.
+### Fixed — ổn định PTY, vòng đời & giao diện (`fix/ship-on-dinh`)
+- **Container chạy nền độc lập với terminal/menu:** gọi `setsid()` trước `execvp` trong `ns.c`, nên
+  thoát menu dưới `sudo` hoặc đóng terminal không còn gửi `SIGHUP` làm dừng container.
+- **Menu không còn báo `RUNNING` cho container đã dừng:** tắt `PR_SET_CHILD_SUBREAPER` trong menu
+  và dùng `pid_running()` (bỏ qua zombie).
+- **Sửa lỗi hiển thị & điều hướng TUI:** dòng cuối không in thừa newline (giữ nguyên dòng tiêu đề);
+  ô nhập giữ ngay trên màn hình menu; `Esc` sau thao tác quay đúng màn `Actions`; xoá container cuối
+  quay về menu chính; đổi menu con đặt lại con trỏ dòng 1; lệnh giữ container sống bắt `SIGTERM` để
+  `Stop` tức thì; `Create` điền sẵn tên chưa trùng (`app-1`).
+- **Sửa `ship` qua menu & đa kiến trúc:**
+  - `stdout` line-buffered để hiển thị tiến độ đóng gói trực tiếp theo từng bước; `Ctrl-C` chỉ huỷ
+    lần pack, dọn sạch `.part` và `/var/tmp/mc-ship-*`, không thoát menu và không để phím rác.
+  - Dưới `sudo`, lưu gói vào `~/ship/` của người gọi `sudo` (`SUDO_UID` từ `/etc/passwd`) và ghi rõ
+    danh sách CPU đã đóng gói.
+  - Kiểm tra tên tệp `ship` chặt chẽ (chỉ nhận chữ, số, `-`, `_`, `.`; chặn lỗi nhập nhầm nhãn CPU
+    như `x86_64 + aarch64` và hỏi lại thay vì huỷ pack).
+  - Tái sử dụng base image đã tải cho CPU khác tại `/var/tmp/mc-base-<cpu>` (hỗ trợ pack offline).
+  - Cho phép `rm` xoá container đã `ship --unpack` nhưng chưa từng `start` (`pid 0`, chưa có cgroup).
+  - Bỏ qua `SIGPIPE` trong `ship --inspect`/`--unpack` để không sót `/var/tmp/mc-ship-*`; thông báo rõ
+    khi `/tmp` có tệp không được đóng gói; sửa lỗi tràn 32-bit `4L << 30` trên `armv7l` trong `wizard.c`
+    và nhãn `fail:;` trong `bridge.c`.
 
-### Fixed — tìm ra khi test đầy đủ trên x86_64, aarch64, armv7l và Ship qua lại giữa ba loại chip
-- **Container giải nén từ Ship mà chưa start không xoá được** (`rm` và Remove trong menu báo
-  `invalid persisted container state`, có từ trước). Trạng thái "chưa từng chạy" (pid 0, chưa có cgroup)
-  giờ là hợp lệ; `rm` xoá cả trạng thái lẫn rootfs đã giải nén.
-- **Base cho CPU khác không được dùng lại.** Thông báo nói "downloaded once, then reused" nhưng mỗi lần
-  ship vẫn hỏi registry; mất mạng là bỏ CPU đó dù base đã nằm trong `/var/tmp/mc-base-<cpu>`. Giờ có sẵn thì
-  dùng luôn (`export: base ... from the local copy`), không cần mạng.
-- **`/tmp` bị bỏ khỏi file ship mà không báo.** `/tmp` vẫn không được đóng gói (là chỗ tạm), nhưng ship giờ
-  in `note: /tmp is scratch space and is not packed (N items left behind); keep files to carry in /app`,
-  menu hiện trang riêng cho ghi chú này.
-- `ship --inspect f | head` (hay `| grep -q`) không còn để lại `/var/tmp/mc-ship-*` (SIGPIPE giết tiến trình
-  trước khi dọn; lỗi do stdout line-buffered ở commit trước). `ship` bỏ qua SIGPIPE.
-- `ship --arch=<cpu lạ>` không còn để lại thư mục tạm rỗng.
-- **armv7l (32-bit):** `wizard` so RAM với `4L << 30` - tràn `long` 32-bit, nên mọi giá trị RAM gõ tay đều
-  bị từ chối trên TV Box 32-bit. So bằng `long long`.
-- `bridge.c`: khai báo ngay sau nhãn `fail:` là lỗi biên dịch với gcc cũ (trước C23) - thêm `;`.
-- **Tên file Ship có dấu cách hoặc `+` lọt qua** (thông báo nói chỉ nhận chữ, số, `-`, `_` nhưng không kiểm),
-  ra file như `x86_64 + aarch64.tar.gz` (gặp khi test trên WSL: gõ tên CPU vào ô tên file). Giờ chỉ nhận chữ, số,
-  `- _ .`; tên sai thì báo và hỏi lại, không bỏ cả lần pack; câu hỏi ghi rõ "only the name".
-
-### Tests
-- `smoke-ui.sh` thêm 2 bài PTY (bấm phím thật vào menu): pack hiện tiến độ ngay + Ctrl-C huỷ pack mà không
-  thoát menu, không sót `.part`/thư mục tạm, phím gõ trong lúc chờ không bị in; pack dưới `sudo` lưu vào home
-  của user, đúng chủ sở hữu. Cả hai đều FAIL trên `main` trước bản sửa.
-- Thêm 1 bài PTY theo luồng (Create → sửa ô → Images → Doctor → Containers → Logs → Esc): tiêu đề không bị cuộn
-  mất, ô nhập không rời màn hình menu, con trỏ menu con và Esc về đúng chỗ. FAIL trên `main` trước bản sửa.
-- `test.sh` P4.7b thêm 4 bài: ghi chú `/tmp`, xoá container giải nén chưa start, `--inspect | true` và CPU lạ
-  không để lại thư mục tạm. 3 bài đầu FAIL trên `main` 5606fd4; bài `--inspect` FAIL trên commit Ship trước.
-
-## Unreleased — ổn định cho demo (branch `fix/on-dinh-demo`)
-
-### Fixed
-- **"Permission denied" khi tạo container không còn là lỗi câm.**
-  - Chạy `run`/`start`/`restart`/`stop`/`rm`/`shell`/`enter`/`exec`/`cp`/`build` mà không có root
-    trước đây hỏng sâu bên trong (`/sys/fs/cgroup/cgroup.subtree_control: Permission denied`). Giờ
-    lệnh dừng ngay, báo `needs root` và in lại đúng lệnh với `sudo`. `--help` và `docker run --dry-run`
-    vẫn chạy được không cần root. Menu hiện `NO ROOT - use sudo` ở dòng trạng thái.
-  - Root trong container là uid 65534 trên máy chủ, nên mọi thư mục trên đường tới rootfs phải có bit
-    `o+x`. Rootfs nằm sau thư mục `0750` (ví dụ home trên Ubuntu ≥ 21.04) trước đây báo
-    `mount /dev: Permission denied`. Giờ `run` chỉ ra thư mục chặn và cách sửa. Thư mục trong kho image
-    thiếu bit này thì được tự thêm `o+x`.
-  - `umask(022)` khi khởi động, để umask chặt (027/077) đi qua `sudo` không tạo ra thư mục kho, state
-    hay rootfs mà container không đọc được.
-- Gợi ý khi rootfs sai CPU không còn nhắc `ship --portable` (đã bỏ); giờ chỉ `ship --container <id> --arch=...`.
+### Fixed — quyền root, đường dẫn & cài gói (`fix/on-dinh-demo` & `main`)
+- **Lỗi `Permission denied` rõ ràng hơn** (từ nhánh `fix/on-dinh-demo`): báo `needs root` sớm kèm
+  lệnh `sudo`; kiểm tra quyền `o+x` trên đường dẫn rootfs và tự thêm `o+x` cho kho image; đặt
+  `umask(022)` khi khởi động; cập nhật gợi ý lỗi sai CPU sang `ship --container <id> --arch=...`.
+- **`Doctor -> Run all checks`**: gộp còn đúng 1 lần nhấn Enter thay vì 2 lần.
+- **`ship` đa kiến trúc:**
+  - Khử trùng danh sách kiến trúc `archs[]`, thêm 6 lựa chọn CPU trong menu (`x86_64`, `aarch64`,
+    `armv7l`, `riscv64`, `x86_64 + aarch64`, tuỳ chỉnh) và hiển thị tiến độ trực tiếp khi đóng gói.
+  - Đi đệ quy `apk info -q -R` khi bỏ qua binary ngoại lai của gói hệ thống.
+  - Bỏ qua `lib/apk/db/`, `etc/apk/world`, `var/lib/dpkg/` khi chép sang CPU khác để giữ nguyên DB gói đích.
 
 ### Changed
-- **Bỏ Quick Run khỏi menu.** Menu chính còn `1 Containers`, `2 Create`, `3 Images`, `4 Settings`,
-  `5 Doctor`, `6 Ship`, `7 Update`, `8 Help`, `0 Quit`. Phím `0` vẫn là Quit. Settings giờ chỉ là mặc định
-  cho Create.
+- **Bỏ `Quick Run` khỏi menu.** Menu chính: `1 Containers`, `2 Create`, `3 Images`, `4 Settings`,
+  `5 Doctor`, `6 Ship`, `7 Update`, `8 Help`, `0 Quit`.
+- **Tài liệu:** chuyển và rút gọn toàn bộ tài liệu Markdown chính (`README.md`, `GUIDE.md`,
+  `COMPAT.md`, `FINAL.md`, `SECURITY.md`, `CONTRIBUTING.md`, `REPRODUCIBLE.md`, `CODE_OF_CONDUCT.md`,
+  `catalog/README.md`, mẫu Issue/PR) sang tiếng Việt ngắn gọn, đồng bộ với `v2.4.1`.
 
 ## 2.4.0 — Slim-First integration (`main`, 2026-12-16)
 

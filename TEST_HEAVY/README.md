@@ -28,7 +28,7 @@ Xem `build/src/shipwheel.c`.
 
 ## Chạy
 
-Cần: minicontainer bản có `shipwheel` (branch `herychu` trở đi), root, cgroup v2, Internet (pull image,
+Cần: minicontainer bản có `shipwheel` (`v2.4.0` trở lên), root, cgroup v2, Internet (pull image,
 pip). Đĩa trống khoảng 10 GB trên máy pack; máy verify khoảng 3 GB vì mỗi bài được dọn ngay sau khi kiểm.
 
 ```bash

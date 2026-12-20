@@ -1,234 +1,129 @@
-# minicontainer
+# minicontainer (`v2.4.1`)
 
 [![Build and Release](https://github.com/NAMKHANH145/TV-Box-Container/actions/workflows/build.yml/badge.svg)](https://github.com/NAMKHANH145/TV-Box-Container/actions/workflows/build.yml)
 
-A container runtime for small Linux boxes, written in C: **one static file (~326 KB), no daemon,
-0 MB RAM when nothing is running.** It runs Docker/OCI images and rootfs tarballs on a 1.8 GB
-TV Box (Amlogic S905W, aarch64) and on ordinary x86_64 Linux, and starts a container in
-**~60 ms** on the box where `docker run` takes ~1.7 s.
+Container runtime zero-daemon viết bằng C cho thiết bị Linux nhỏ: **một tệp thực thi tĩnh (~309–330 KB musl), không tiến trình nền, 0 MB RAM khi rảnh.** Chạy trực tiếp trên TV Box Amlogic S905W (`aarch64`, 1.8 GB RAM, kernel `6.18.38-meson64`) và Linux `x86_64`, khởi động lạnh container tối giản chỉ **~63 ms** trên TV Box (so với ~1.6–1.7 s của Docker).
 
-You do not need to learn flags to use it: type `minicontainer` and a full-screen menu walks you
-through creating, entering, stopping and shipping containers.
+Không cần nhớ cờ: gõ `sudo minicontainer` để mở menu toàn màn hình hướng dẫn tạo, vào shell, cài gói, dừng và đóng gói chuyển máy (`ship`).
 
-> **Tiếng Việt — bắt đầu nhanh:** cài bằng lệnh `curl … | sudo sh` ở mục [Install](#install),
-> chạy `sudo minicontainer check` để kiểm tra máy (thiếu gì nó in luôn cách sửa), rồi gõ
-> `sudo minicontainer` để mở menu: phím mũi tên + Enter, `q`/Esc để quay lại.
-> Hướng dẫn đầy đủ bằng tiếng Việt: [GUIDE.md](GUIDE.md).
-
-## Install
-
-Pick one.
+## Cài đặt nhanh
 
 ```bash
-# A. release binary (x86_64, aarch64, armv7l, riscv64) - checks SHA256 before installing
+# Cách 1: Tải bản phát hành (x86_64, aarch64, armv7l, riscv64) — tự kiểm tra SHA-256
 curl -fsSL https://github.com/NAMKHANH145/TV-Box-Container/releases/latest/download/install.sh | sudo sh
 
-# B. from source - needs only gcc and make (no cross toolchain)
+# Cách 2: Build từ mã nguồn (chỉ cần gcc và make)
 git clone https://github.com/NAMKHANH145/TV-Box-Container.git
 cd TV-Box-Container/build && make && sudo make install
 ```
 
-`make` picks the best compiler it finds by itself (the Buildroot musl toolchain if present,
-otherwise this machine's `cc`). `make help` lists every target.
+`make` tự chọn toolchain (Buildroot musl nếu có → `musl-gcc` → `cc`).
 
-## First container (3 commands)
+## Bắt đầu với 3 lệnh
 
 ```bash
-sudo minicontainer check     # is this machine ready? anything missing comes with a "fix:" line
-sudo minicontainer setup     # writes defaults and offers to pull a first image
-sudo minicontainer           # the menu
+sudo minicontainer check     # Kiểm tra kernel/cgroup/mạng; thiếu gì có dòng "fix:" chỉ cách sửa
+sudo minicontainer setup     # Ghi cấu hình mặc định và gợi ý tải image đầu tiên
+sudo minicontainer           # Mở menu toàn màn hình
 ```
 
-In the menu: **2 Create a container** → pick an image → `Create`. You land in a shell inside the container
-(the prompt shows its name). `exit` leaves the container **running** and brings you back to the
-menu; **1 Containers** → `s` goes back in. Every screen has a one-line hint at the bottom.
+Trong menu: **2 Create a container** → chọn image → `Create` để vào thẳng shell tại `/app` (thư mục ghi được mặc định). Gõ `exit` hoặc `Ctrl-D` để thoát mà container **vẫn chạy**; vào lại qua **1 Containers** → `s`.
 
-The same thing from the command line:
+Hoặc dùng CLI trực tiếp:
 
 ```bash
-sudo minicontainer pull alpine:3.19                      # stored as alpine-3.19
+sudo minicontainer pull alpine:3.19
 sudo minicontainer run -d --name app --image=alpine-3.19 sleep 3600
-sudo minicontainer shell app                             # go inside; exit keeps it running
+sudo minicontainer shell app
 sudo minicontainer stop app && sudo minicontainer rm app
 ```
 
-Mistype a command and it tells you what you probably meant:
+Gõ sai lệnh sẽ có gợi ý (`did you mean:`). Các lệnh cần root đều dừng sớm và in lại đúng lệnh với `sudo`.
 
-```text
-$ minicontainer sotp app
-minicontainer: unknown command 'sotp'
-  did you mean:  minicontainer stop [--timeout N] <id>...
-```
+## Bảng lệnh thường dùng
 
-## Cheat sheet
-
-| I want to… | Command |
+| Mục đích | Lệnh |
 |---|---|
-| see what runs | `minicontainer ps` · `stats <id>` · `logs -f <id>` · `inspect <id>` |
-| get an image | `pull alpine:3.19` · `images` · `rmi <name>` · `build -t app:1 DIR` |
-| start a container | `run [-d] [--name N] --image=IMG [--ram=64M] [--cpu=50] [--seccomp=strict] CMD...` |
-| Docker flag facade | `docker run [--rm] [--device=…] [--cpus=0.5] IMAGE CMD...` (`--dry-run` previews) |
-| go inside / run one command | `shell <id>` · `exec <id> CMD...` |
-| copy a file in or out | `cp app:/etc/hosts ./hosts` · `cp ./a.txt app:/tmp/` |
-| stop, start, remove | `stop <id>...` · `start <id>` · `restart <id>` · `rm [-f] <id>...` |
-| publish a port | `run --net=bridge -p 8080:8080 …` (container ports must be ≥ 1024) |
-| mount a folder / a device | `-v /data:/data[:ro]` · `--device=/dev/input/event0` |
-| move a container to another machine | `ship --container app -o app.tar.gz` → `ship --unpack app.tar.gz` |
-| free disk space | `gc` (`--dry-run` to preview, `--all` includes the build cache) |
-| help for one command | `minicontainer help <command>` · everything: `minicontainer --help` |
+| Xem trạng thái / log | `ps` · `stats <id>` · `logs -f <id>` · `inspect <id>` |
+| Quản lý image | `pull alpine:3.19` · `images` · `rmi <name>` · `build -t app:1 DIR` |
+| Chạy container | `run [-d] [--name N] --image=IMG [--ram=64M] [--cpu=50] [--seccomp=strict] CMD...` |
+| Cú pháp kiểu Docker | `docker run [--rm] [--device=...] [--cpus=0.5] IMAGE CMD...` (`--dry-run` để xem trước) |
+| Vào shell / chạy lệnh | `shell <id>` · `exec <id> CMD...` |
+| Sao chép tệp | `cp app:/etc/hosts ./hosts` · `cp ./a.txt app:/app/` |
+| Dừng / chạy lại / xoá | `stop <id>...` · `start <id>` · `restart <id>` · `rm [-f] <id>...` |
+| Mở cổng | `run --net=bridge -p 8080:8080 ...` (cổng trong container ≥ 1024) |
+| Gắn thư mục / thiết bị | `-v /data:/data[:ro]` · `--device=/dev/input/event0` |
+| Đóng gói chuyển máy | `ship --container app --arch=x86_64,aarch64 -o app.tar.gz` → `ship --unpack app.tar.gz` |
+| Dọn dung lượng | `gc [--dry-run] [--all]` |
+| Trợ giúp | `minicontainer help <lệnh>` · `minicontainer --help` |
 
-## Common tasks
+## Điểm mới ở `v2.4.1`
 
-**A web page on port 8080** (busybox httpd, no recipe needed; write under `/tmp`, because the
-container's root is an unprivileged host user and cannot create directories in `/`):
+- **Workspace `/app` mặc định ghi được** (chủ `65534:65534`) khi không bật `--read-only`; `shell` tự `cd /app` và giải thích rõ quyền ghi.
+- **Cài gói trực tiếp trong menu (`Containers → <id> → Actions → Install packages`)**: chạy `apk`/`apt` trên máy chủ, lưu danh sách `packages` và tự sinh `Dockerfile` để tái tạo đúng gói khi chuyển sang CPU khác.
+- **Container độc lập với terminal & sửa luồng TUI (`fix/ship-on-dinh`):** container chạy nền gọi `setsid()` nên đóng terminal/menu không làm dừng container; menu không còn báo nhầm zombie là `RUNNING`; giữ nguyên tiêu đề, con trỏ và luồng `Esc`; `Stop` tức thì.
+- **Cải tiến `ship` đa kiến trúc:** bỏ trùng kiến trúc, lựa chọn 4 CPU (`x86_64`, `aarch64`, `armv7l`, `riscv64`), hiển thị tiến độ trực tiếp (`Ctrl-C` chỉ huỷ lần pack), dưới `sudo` lưu thẳng vào `~/ship/` của user, kiểm tra chặt tên tệp (chặn ký tự lạ như khoảng trắng/`+`), tái sử dụng base offline, lọc đệ quy `apk info -q -R`, giữ sạch DB gói đích và tự cài lại gói native khi `ship --unpack`.
+- **Thông báo lỗi rõ ràng hơn**: tách rõ lỗi thiếu quyền `root` và đường dẫn rootfs bị chặn quyền `o+x`, bật `umask(022)` khi khởi động, gộp 1 lần nhấn Enter trong `Doctor -> Run all checks`, bỏ mục `Quick Run` dư thừa khỏi menu.
+
+## Chuyển container khác kiến trúc (không giả lập)
 
 ```bash
-sudo minicontainer pull busybox:latest
-sudo minicontainer run -d --name web --image=busybox-latest --ram=32M --net=bridge -p 8080:8080 \
-  /bin/sh -c 'mkdir -p /tmp/www && echo hello > /tmp/www/index.html && exec httpd -f -p 8080 -h /tmp/www'
-curl http://127.0.0.1:8080/
+sudo minicontainer ship --container app --arch=aarch64,x86_64 -o app.tar.gz
+sudo minicontainer ship --unpack app.tar.gz && sudo minicontainer start app
 ```
 
-**nginx** and other images that drop privileges fail with `initgroups: EPERM`, because the
-single-uid user namespace forbids it. Build a small image on top with `user root;` and
-`master_process off;` in its config.
+- Script, dữ liệu, mã nguồn Python/JS, bytecode JVM: chép nguyên.
+- Gói `pip` có mã máy (`numpy`, `torch`, `onnxruntime`...): `shipwheel.c` tự tải wheel chính chủ đúng CPU/libc đích.
+- Gói hệ thống cài qua menu (`apk`/`apt`): bỏ qua binary ngoại lai, giữ sạch DB gói đích và tự cài lại native lúc `unpack`.
+- Thư mục có nhiều binary theo CPU: giữ đúng binary của từng CPU; binary đơn lẻ khác CPU bị từ chối rõ ràng.
 
-**Two services that talk to each other.** There is no compose; start one container per service on
-the bridge. Each container's name is written into the others' `/etc/hosts`:
+Chi tiết các bài kiểm chứng tải nặng: [TEST_HEAVY/](TEST_HEAVY/).
 
-```bash
-sudo minicontainer pull python:3.12-alpine
-sudo minicontainer run -d --name api --image=python-3.12-alpine --net=bridge python -m http.server 8000
-sudo minicontainer run --rm --image=busybox-latest --net=bridge wget -qO- http://api:8000/
-```
+## Nền tảng hỗ trợ & giới hạn chính
 
-**A device from the host** — `--device` works with ordinary `0660 root:input` nodes, no `chmod 666`:
+- **Hỗ trợ:** Linux `aarch64` và `x86_64` (đã kiểm chứng phần cứng thật); `armv7l` và `riscv64` (build CI, thử nghiệm); Windows qua WSL2; macOS qua [mac/minicontainer-mac](mac/README.md) (máy ảo Lima).
+- **Yêu cầu bắt buộc:** kernel ≥ 5.0, **cgroup v2** (không hỗ trợ v1), user namespaces, quyền `root`. Cần `iptables` cho `--net=bridge`, `curl` cho `pull`.
+- **Giới hạn đã biết:** dùng `chroot` (không dùng `pivot_root`); userns ánh xạ 1 UID (`0 -> 65534`) nên `--user` khác 0 và image tự hạ quyền (`nginx`, `mosquitto`) cần chạy root bên trong; cổng trong container phải ≥ 1024; không có DNS server riêng trên bridge (phân giải qua `/etc/hosts`); không phải engine Docker đầy đủ (đã bỏ `compose`, `sdk`, `init`, `oci-run`, `service`, `metrics`, `watchdog` CLI, `export`/`import`, `load`/`save`, minisign).
 
-```bash
-sudo minicontainer run --image=alpine-3.19 --device=/dev/input/event0 /bin/sh
-```
+Ma trận đầy đủ: [COMPAT.md](COMPAT.md).
 
-**Move a container to another machine, even another CPU.** The bundle holds one ready rootfs per
-CPU you name, so the other side needs no network and no rebuild, and nothing is emulated:
+## Hiệu năng tham khảo
 
-```bash
-sudo minicontainer ship --container app --arch=aarch64,x86_64 -o app.tar.gz   # on the box
-sudo minicontainer ship --unpack app.tar.gz && sudo minicontainer start app    # on the laptop
-```
+Đo khởi động lạnh `/bin/true` và benchmark `bench.sh` (`progress/VERIFICATION_LOG.md`):
 
-`ship --inspect FILE` shows what is inside.
+| Chỉ số | TV Box S905W (`aarch64`) | Laptop (`x86_64`) | Fedora (`x86_64`) |
+|---|---|---|---|
+| `bench.sh` 1000 lượt (P50 / P95 / P99) | **63 / 73 / 78 ms** | **3 / 5 / 6 ms** | **19 / 24 / 26 ms** |
+| Docker đối chứng (P50, đo 20 lượt v2.2) | 1641–1770 ms | 568 ms | — |
+| Tiến trình / RAM khi rảnh | **0 / 0 KB** | **0 / 0 KB** | **0 / 0 KB** |
+| RSS runtime khi container chạy | ~512–596 KB | ~924 KB | ~568–576 KB |
 
-What crosses CPUs and how, without emulation:
-
-| In the container | In the other CPU's variant |
-|---|---|
-| scripts, data, models, Python/JS sources, JVM bytecode | copied as they are |
-| pip packages with compiled code (numpy, torch, tensorflow, onnxruntime…) | the **official wheel for that CPU**, same version, fetched by the container's own pip at pack time |
-| your own binaries built for both CPUs side by side (`app-x86_64` + `app-aarch64`, e.g. `GOARCH=`) | only that CPU's binary is kept |
-| a binary built for one CPU only | refused for the other CPU, loudly, instead of shipping a binary that cannot start |
-
-Python ML stacks need a glibc base (`python:3.12-slim`): torch and tensorflow publish no musl wheels.
-Proof with heavy workloads, both directions: [TEST_HEAVY/](TEST_HEAVY/).
-
-**No network on the box?** Use a rootfs directory or tarball: `pull base-mini --url=/srv/rootfs
---dest=/opt/rootfs --sha256=<sum>`, then `run --rootfs=/opt/rootfs /bin/sh`.
-
-## When something goes wrong
-
-| You see | What it means / what to do |
-|---|---|
-| `check` prints `MISSING` | the line below it starts with `fix:` and says exactly what to run |
-| `no image given (and the default rootfs /opt/rootfs is empty)` | add `--image=NAME` (see `images`, or `pull alpine:3.19`) |
-| `-p/--publish needs --net=bridge` | publishing a port only works on the bridge: add `--net=bridge` |
-| `bind: Permission denied` inside the container for port 80 | ports < 1024 cannot be bound; listen on 8080 and publish `-p 80:8080` |
-| `initgroups … EPERM` (nginx, mosquitto, …) | the image drops privileges; run it as root inside (nginx: `user root;` + `master_process off;`) |
-| `EACCES` on a `0600 root:root` device (e.g. `/dev/watchdog`) | make it `0660` with a group the container can use |
-| a Python server takes ~5 s to start | the image has no `/etc/resolv.conf`; bind a plain address or add one |
-| `this rootfs is aarch64, this machine is x86_64` | no emulation by design: pack it for that CPU with `ship --arch=<cpu>` |
-
-More cases and the reason behind each: [COMPAT.md](COMPAT.md) and [GUIDE.md](GUIDE.md) §8.
-
-## Where it runs
-
-| Host | Status |
-|---|---|
-| Linux aarch64 / x86_64 | supported (tested on the S905W box and on x86_64 laptops) |
-| Linux armv7l / riscv64 | experimental (builds in CI, not run on hardware) |
-| Windows | inside **WSL2** (Ubuntu/Debian): same binary, same commands |
-| macOS | `mac/minicontainer-mac`: one small Lima VM (Apple Virtualization.framework, aarch64 on M-series) running minicontainer built from this repo; same commands, `ship` files land on the Mac — see [mac/README.md](mac/README.md) |
-
-Needs: kernel ≥ 5.0, **cgroup v2**, user namespaces, root (`sudo`). `iptables` only for
-`--net=bridge`, `curl` only to pull from a registry. `minicontainer check` tests all of these.
-
-## Limits (read before deploying)
-
-- Linux only, root required, cgroup v2 only (no v1 fallback).
-- No emulation: a rootfs runs only on its own CPU (see `ship --arch` above).
-- The root switch is `chroot`, not `pivot_root` (`pivot_root` returns `EPERM` under this kernel's
-  user namespace).
-- The bridge has no DNS server: names resolve through `/etc/hosts`. Outbound NAT and published
-  ports work; ports < 1024 cannot be bound inside.
-- One uid is mapped (container root → host 65534): `--user` with another uid and images that
-  switch users need the recipe approach.
-- `--device` maps one host group for the whole container; devices from different groups fail
-  loudly. `:r` makes the bind read-only, it is not a device-cgroup write filter.
-- OCI/Docker **subset**: no compose (removed in 2.2.0), no volumes-from, no Kubernetes, no rootless.
-  Docker seccomp JSON is read through a syscall-name subset.
-
-Full requirement-by-requirement table with a verification command per row: [COMPAT.md](COMPAT.md).
-
-## Performance
-
-Starting a container that runs `/bin/true`, 20 runs per runtime, same Alpine rootfs
-(measured 22 Nov 2026; raw data in [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md)):
-
-| | TV Box S905W (aarch64) | Laptop (x86_64) |
-|---|---|---|
-| minicontainer start p50 / p95 | **64 / 77 ms** | **2 / 5 ms** |
-| Docker start p50 / p95 | 1641 / 1743 ms | 568 / 593 ms |
-| Idle processes / RAM | **0 / 0 KB** (Docker: dockerd + containerd, 250 MB) | **0 / 0 KB** (Docker: 120 MB) |
-| RAM of the runtime while a container runs | 512 KB | 924 KB |
-
-These are cold starts of a trivial container, not throughput benchmarks. On the box both run as
-root; the box's Docker was also serving other containers. 100 start/stop/remove cycles: 0 failed
-spawns, 0 cgroups left behind.
-
-## Build and test
+## Build và kiểm thử
 
 ```bash
 cd build
-make                  # build ./minicontainer (0 warnings expected)
-make check            # smoke tests: no root, no box, no image (same as CI)
-sudo make install     # /usr/local/bin/minicontainer  (PREFIX=… DESTDIR=… to change)
-
-# full suites (root on a real Linux host / the box)
-bash local-test.sh    # integration matrix on any root Linux host
-bash test.sh          # full matrix on the box
+make                 # Build ./minicontainer (0 warning)
+make check           # smoke-docker + smoke-ui (không cần root)
+sudo make install    # Cài vào /usr/local/bin/minicontainer
 ```
 
-Cross builds, release builds and the CI toolchain: [GUIDE.md](GUIDE.md) §2 and
-[REPRODUCIBLE.md](REPRODUCIBLE.md). Rules for contributors (and AI agents):
-[CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md).
+Kiểm thử đầy đủ (cần `root` + cgroup v2): `bash build/local-test.sh` hoặc `bash build/test.sh` trên TV Box.
 
-## Documentation
+## Tài liệu
 
-| File | For |
+| Tệp | Nội dung |
 |---|---|
-| [GUIDE.md](GUIDE.md) | full user guide in Vietnamese: build, deploy, every command, troubleshooting |
-| [COMPAT.md](COMPAT.md) | kernel/arch/feature matrix, each row with a command that proves it |
-| [CHANGELOG.md](CHANGELOG.md) | what changed in each version |
-| [FINAL.md](FINAL.md) | architecture: modules, syscall flow of `run`, kernel traps, evidence |
-| [progress/HISTORY.md](progress/HISTORY.md) · [docs/](docs/) | historical milestones, report and slides |
-| [progress/](progress/) | phase logs and every measured number (history, not current state) |
-| [catalog/](catalog/) | curated v2 starter image catalog (`base`, `web`, `iot`, `data`, `dev`) |
-| [TEST_HEAVY/](TEST_HEAVY/) · [mac/](mac/) | heavy apps (ML, Java, Go, Node) shipped across CPUs · running it on a Mac |
+| [GUIDE.md](GUIDE.md) | Hướng dẫn sử dụng đầy đủ: cài đặt, menu, CLI, mạng, `ship`, xử lý sự cố |
+| [COMPAT.md](COMPAT.md) | Yêu cầu kernel/kiến trúc/tính năng và các giới hạn không hỗ trợ |
+| [FINAL.md](FINAL.md) | Kiến trúc hiện tại, luồng syscall của `run`, bẫy kernel |
+| [CHANGELOG.md](CHANGELOG.md) | Lịch sử thay đổi theo từng phiên bản |
+| [REPRODUCIBLE.md](REPRODUCIBLE.md) | Cách tái tạo bản build phát hành `musl` 4 kiến trúc |
+| [SECURITY.md](SECURITY.md) | Chính sách bảo mật và cách báo lỗi riêng |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Quy tắc đóng góp và kiểm thử |
+| [AGENTS.md](AGENTS.md) | Hướng dẫn bàn giao dự án cho cộng tác viên và AI agent |
+| [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md) | Số liệu kiểm chứng thực tế trên phần cứng |
+| [progress/HISTORY.md](progress/HISTORY.md) | Tóm tắt lịch sử `v1.0.0` → `v2.4.1` |
 
-## Security
+## Giấy phép
 
-One root binary: namespaces + chroot + cgroup v2 + seccomp; no network listener, no daemon, no
-socket. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md) — not in a
-public issue.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+MIT — xem [LICENSE](LICENSE).

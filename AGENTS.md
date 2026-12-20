@@ -1,4 +1,4 @@
-# AGENTS.md — Bàn giao dự án minicontainer (`v2.4.0`)
+# AGENTS.md — Bàn giao dự án minicontainer (`v2.4.1`)
 
 > Đọc file này trước khi làm bất cứ gì. `minicontainer` là container runtime zero-daemon bằng C
 > cho TV Box Amlogic S905W (`aarch64`, 1.8 GB RAM, kernel `6.18.38-meson64`, cgroup v2) và Linux `x86_64`.
@@ -12,13 +12,16 @@
 5. `CHANGELOG.md` & `progress/VERIFICATION_LOG.md` — thay đổi và số đo kiểm chứng thật.
 6. `progress/HISTORY.md` — tóm tắt lịch sử Phase 1–16 và các phiên bản cũ.
 
-## 2. Trạng thái v2.4.0 (Slim-First, 2026-12-16)
+## 2. Trạng thái v2.4.1 (2026-12-20)
 
-- **Kiến trúc Slim-First:** lấy nền tối giản `toi-gian` + giữ trọn UX/`ship`/`shipwheel`/`mac/`/`TEST_HEAVY/`
-  của `herychu` + khôi phục có chọn lọc:
-  - `catalog/` v2 (`apps.json` 16 image theo 5 nhóm + gợi ý `--ram`, lọc nhóm trong `menu.c`, chọn starter image trong `setup`/`wizard`)
-  - `--seccomp=strict` (`generate_seccomp.py` + 5 file `seccomp_strict_*.c` đã vá `arch_prctl`)
-  - `docker run` facade (`docker.c` + `smoke-docker.sh`)
+- **Nền Slim-First (`v2.4.0`):** lõi `toi-gian` + UX/`ship`/`shipwheel`/`mac/`/`TEST_HEAVY/` +
+  khôi phục có chọn lọc `catalog/` v2 (16 image, 5 nhóm), `--seccomp=strict`, `docker run` facade.
+- **Cập nhật `v2.4.1`:**
+  - Báo lỗi rõ `needs root` (kèm lệnh `sudo`), kiểm tra quyền `o+x` trên đường dẫn rootfs, `umask(022)`, bỏ `Quick Run` khỏi menu.
+  - Tự tạo workspace `/app` (`0755`, `65534:65534`) khi không bật `--read-only`; `shell` tự `cd /app`.
+  - Gộp 1 lần nhấn Enter trong `Doctor -> Run all checks`.
+  - Thêm mục `Install packages (apk / apt)` trong menu container (ghi `packages` + `Dockerfile`).
+  - Nâng cấp `ship` đa CPU & ổn định PTY (`fix/ship-on-dinh`): container chạy nền gọi `setsid()` độc lập với terminal, tắt subreaper trong menu + `pid_running()`, sửa hiển thị/điều hướng TUI, `stdout` line-buffered, `Ctrl-C` chỉ huỷ pack, `sudo` lưu vào `~/ship/` của user, kiểm tra tên tệp `ship` chặt chẽ, tái dùng base offline, `rm` container giải nén chưa `start`, bỏ qua `SIGPIPE`, lọc đệ quy `apk info -q -R`, giữ DB gói đích sạch (`lib/apk/db/`, `etc/apk/world`, `var/lib/dpkg/`), tự cài lại gói native khi `ship --unpack`.
 - **Đã bỏ (in `not part of this build`, exit 1):** `sdk`, `init`, `oci-run`, `service`, `metrics`/journald,
   `watchdog` CLI (`--disk`/`--health-cmd` của `run` vẫn còn), `export`/`import`, `load`/`save`, minisign (`--sig`/`--verify`).
 

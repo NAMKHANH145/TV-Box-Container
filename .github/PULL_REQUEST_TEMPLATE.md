@@ -1,24 +1,22 @@
-## What changed
+## Thay đổi chính
 
-<!-- One or two sentences: the problem and the fix. -->
+<!-- Mô tả ngắn vấn đề và hướng sửa. -->
 
-## Verification
+## Kiểm chứng
 
-- [ ] `cd build && make clean && make CC=gcc STRIP=strip` — 0 warnings
-- [ ] `cd build && make` — aarch64 musl cross-build, 0 warnings
-- [ ] `bash build/test.sh` or `bash build/local-test.sh` — new count and failures reported below
-- [ ] New behavior has a case in `build/test.sh` (if user-visible)
-- [ ] Measured numbers copied into `progress/VERIFICATION_LOG.md` (no invented values)
+- [ ] `cd build && make clean && make && make tools && make check` — 0 warning, `smoke-docker` + `smoke-ui` đạt
+- [ ] `bash build/local-test.sh` hoặc `bash build/test.sh` (khi có thay đổi runtime)
+- [ ] Số liệu mới đã cập nhật vào `progress/VERIFICATION_LOG.md`
 
-Test result:
+Kết quả test:
 
 ```text
-PASS=... FAIL=... SKIP=... TONG=...
+PASS=... FAIL=... SKIP=...
 ```
 
 ## Checklist
 
-- [ ] No hard-coded IP addresses, passwords or private keys
-- [ ] No binaries, buildroot output, logs or generated rootfs committed
-- [ ] Docs updated (`README.md`, `COMPAT.md`, `GUIDE.md`) when behavior changed
-- [ ] Scope stays inside the one-binary, zero-daemon design
+- [ ] Không hard-code IP, mật khẩu hay khoá riêng
+- [ ] Không commit binary, thư mục `build/buildroot/`, log hay rootfs
+- [ ] Đã cập nhật tài liệu liên quan (`README.md`, `GUIDE.md`, `COMPAT.md`)
+- [ ] Giữ đúng thiết kế một tệp thực thi tĩnh, zero-daemon

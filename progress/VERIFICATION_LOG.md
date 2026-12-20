@@ -114,83 +114,28 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
   `needs root` và in lại lệnh với `sudo`.
 - **Còn phải làm trên TV Box trước demo:** `test.sh`, `smoke-ui.sh`, tạo container qua menu với `sudo minicontainer`.
 
-## 2026-12-19 — branch `fix/ship-on-dinh` (từ `main` 5606fd4; sandbox x86_64, chưa chạy trên thiết bị)
+## `v2.4.1` — UX, workspace `/app` & `ship` đa CPU (2026-12-19..20)
 
-- **Máy đo:** như mục 2026-12-18 (sandbox x86_64, cgroup lai → bản build chỉ để thử bỏ qua ghi controller,
-  không commit). Docker Hub bị chặn ở sandbox nên variant `aarch64` luôn bị `skipping` (đúng hành vi khi mất mạng).
-- **Build:** `make` (glibc static), 0 warning.
-- **Tái hiện trên `main` 5606fd4 bằng PTY** (container đang chạy, 40–200 MB file riêng, Ship → Pack):
-  - output của `ship` chỉ hiện một lần khi xong (stdout vào pipe bị đệm) → màn hình đứng ở `Packing ...`;
-  - Ctrl-C thoát luôn menu, để lại `demo.tar.gz.part` (55 MB) và `/var/tmp/mc-ship-*`;
-  - phím gõ trong lúc chờ bị in ra màn hình (`^[^[1`, `^[[B`);
-  - không tái hiện được việc container tự dừng: 3 lần pack (có cả Ctrl-C và gõ phím lung tung) container vẫn `RUNNING`.
-- **Bản sửa, cùng kịch bản PTY:** các bước hiện ở giây 6, 7, 13 thay vì chỉ ở cuối; phím gõ không hiện và không bị
-  chạy lại; Ctrl-C → `Packing cancelled`, menu còn, 0 `.part`, 0 thư mục tạm; container vẫn `RUNNING`.
-  Giả lập `sudo` (`SUDO_UID` của user `tuser`): file vào `/home/tuser/ship/demo.tar.gz`, chủ `tuser`.
-  Vòng đủ Pack → Look inside → Unpack (`demo-1`, STOPPED) → `start` → `RUNNING`, file riêng còn nguyên.
-- **`smoke-ui.sh`:** **34 PASS / 0 FAIL / 0 SKIP** (2 bài mới). Chạy 2 bài mới với `main` 5606fd4: cả hai FAIL.
-- **`smoke-docker.sh`:** **23 PASS / 0 FAIL**.
-- **`local-test.sh` (bản build thử):** bản sửa và `main` 5606fd4 giống hệt từng dòng: `PASS=144 FAIL=7 SKIP=15`
-  (7 FAIL là các bài cần controller cgroup v2) → không có hồi quy.
-- **Còn phải làm trên TV Box / laptop Khánh:** pack `x86_64 + aarch64` có mạng thật, `test.sh`, `smoke-ui.sh`.
+### 1. CI 4 kiến trúc (`muslcc`, GitHub Actions run `50390755036`, commit `5606fd4`, gate `368 640 B`)
 
-### 2026-12-19 (tiếp) — test theo luồng người dùng bằng PTY + giả lập màn hình
+| Kiến trúc | Kích thước | Trạng thái |
+|---|---|---|
+| `minicontainer-linux-x86_64` | **309 160 B** | Đạt (< 360 KiB) |
+| `minicontainer-linux-riscv64` | **317 616 B** | Đạt (< 360 KiB) |
+| `minicontainer-linux-armv7l` | **321 012 B** | Đạt (< 360 KiB) |
+| `minicontainer-linux-aarch64` | **329 656 B** | Đạt (< 360 KiB) |
 
-- **Cách đo:** driver Python mở menu trong pty 24×80, giả lập màn hình bằng `pyte` (có thêm alt-screen `?1049`
-  như xterm), bấm phím theo kịch bản và chụp màn hình sau mỗi bước. Image Alpine 3.19.9 thật (minirootfs lấy
-  từ `github.com/alpinelinux/docker-alpine`, nạp bằng `pull --offline`); container chạy thật bằng bản build
-  thử (bỏ ghi controller cgroup). `apk add` không có mạng (dl-cdn bị chặn ở sandbox).
-- **Lỗi tìm được trên `main` 5606fd4 (+ commit Ship trước):** tiêu đề bị cuộn mất; form biến mất khi sửa ô;
-  Esc sau Logs về danh sách; con trỏ Images rò sang Doctor; Stop container mặc định mất 3,1 s không báo gì;
-  sau Stop menu vẫn báo RUNNING (zombie do subreaper); xoá container cuối tự mở Create; Copy báo
-  `(it printed nothing)`; Install packages in câu lệnh `chroot`; tên mặc định trùng bị đổi sau khi Create.
-- **SIGHUP:** container `sh -c 'sleep 3600; echo app-exited'` chạy `run -d` từ một session leader trên pty
-  (giống menu dưới `sudo`), rồi session đó thoát: `main` gốc → **STOPPED**, log `Hangup` + `app-exited`;
-  bản sửa → **RUNNING**, log trống. Tạo qua menu rồi thoát menu: `main` gốc log `Hangup`, bản sửa không.
-  (Dựng bằng `script -qec` không tái hiện được nên chưa đưa vào `test.sh`.)
-- **Luồng dài sau khi sửa (một mạch, không lỗi):** Create → shell → exit → Create lần 2 (form hiện sẵn
-  `hup4-1`) → Containers → Restart → Ship pack → Unpack → Start & enter bản giải nén (`/etc/alpine-release`
-  = `3.19.9`) → exit về Actions → Remove → Quit. Stop: 0,02 s, Actions hiện STOPPED ngay.
-- **`smoke-ui.sh`:** **35 PASS / 0 FAIL / 0 SKIP** (root, chạy 3 lần liền đều vậy); non-root (uid 65534)
-  **34 PASS / 0 FAIL / 1 SKIP**. Bài luồng mới FAIL trên `main` 5606fd4 (`restores=2 actions=1`).
-- **`smoke-docker.sh`:** **23 PASS / 0 FAIL**.
-- **`local-test.sh` (bản build thử):** bản sửa và `main` 5606fd4 giống hệt từng dòng, `PASS=144 FAIL=7 SKIP=15`.
+### 2. Kiểm chứng triển khai & E2E chéo (`5606fd4`)
 
-- **Sửa test (2026-12-19 tối):** trên máy WSL của Tuấn, `sudo make check` → `smoke-ui` 34/1 (`menu pty ship pack`):
-  biến `SUDO_*` của người gõ `sudo` lọt vào test nên Ship lưu vào `~/ship` thật của họ thay vì HOME của test
-  (để lại `bundle.tar.gz` 929 B). `smoke-ui.sh` giờ bỏ `SUDO_*` ở đầu. Sandbox: giả lập `sudo` 35/0/0,
-  root 35/0/0, uid 65534 34/0/1, không còn file sót.
+- **Smoke tests (`5606fd4`):** `smoke-docker.sh` **23 PASS / 0 FAIL**, `smoke-ui.sh` **32 PASS / 0 FAIL / 0 SKIP** (chạy ngoài sandbox vì `/var/tmp` chỉ đọc trong sandbox).
+- **Laptop `x86_64` (`6.8.0-124-generic`):** cài binary CI chính thức tại `/usr/local/bin/minicontainer` (`309 160 B`); kiểm thử PTY đầy đủ các màn TUI, `Install packages` (1 lần nhấn, ghi `packages`/`Dockerfile`), `Ship -> Pack` `x86_64 + aarch64`.
+- **TV Box S905W `aarch64` (`6.18.38-meson64`):** cài binary CI chính thức (`329 656 B`); `ship --unpack` gói từ laptop tự động cài lại `nano` native `aarch64` (`GNU nano, version 8.4`), `uname -m` = `aarch64`, `/app/hello.sh` tồn tại, `shell` vào thẳng `/app`.
+- **`homeserver` Fedora 44 `x86_64` (`7.2.9-200.fc44.x86_64`):** cài binary CI chính thức (`309 160 B`); `minicontainer check` đạt tất cả các mục `ok`.
 
-### 2026-12-20 — test đầy đủ: ba loại chip, Ship qua lại, vận hành (sandbox x86_64 + qemu-user, chưa chạy trên thiết bị)
+### 3. Kiểm chứng nhánh `fix/ship-on-dinh` (2026-12-19..20, commit `197a380..b2bd92a`)
 
-- **Cách dựng:**
-  - binary aarch64 và armv7l build bằng `zig cc` (musl, static), chạy qua qemu-user (binfmt `F`);
-  - registry HTTPS tự dựng trên `localhost:5443`, xác thực token như Docker Hub, chứa Alpine 3.19.9 thật cho
-    amd64 / arm64 / arm v7 (minirootfs từ `github.com/alpinelinux/docker-alpine`);
-  - qemu-user không tạo được namespace (`clone: Invalid argument`), nên các bước theo CPU (pull, pack, unpack,
-    inspect) chạy bằng chính binary của CPU đó, còn khởi động container dùng binary x86_64 bản thử (bỏ chặn
-    rootfs khác CPU bằng `MC_TEST_ALLOW_FOREIGN`, chỉ có ở bản thử), chương trình bên trong chạy qua binfmt.
-- **Build:** x86_64 / aarch64 / armv7l với `-Wall -Wextra`: 0 warning sau khi sửa 2 chỗ clang chỉ ra
-  (`wizard.c` tràn 32-bit, `bridge.c` khai báo sau nhãn). gcc (glibc static): 0 warning.
-- **Smoke trên cả ba CPU:** `smoke-ui` **35/0/0**, `smoke-docker` **23/0** cho mỗi CPU.
-- **Ma trận Ship (25/25):** pull chọn đúng arm64 / amd64 / arm v7; Mac (aarch64) pack 3 bản → PC (x86_64)
-  unpack, chạy `x86_64`, thấy ghi chú và file 3 MB đúng sha256, ghi thêm dòng → pack 2 bản → Mac unpack cạnh
-  bản gốc, chạy `aarch64`, đủ 2 dòng, bản gốc không đổi; TV Box (armv7l) unpack file 3 bản, chạy `armv7l`;
-  từ chối file không có armv7l (nêu các CPU có trong file, không tạo gì); file cắt cụt bị từ chối, không
-  container dở; unpack lần nữa ra tên mới; xoá container chưa start; không sót thư mục tạm; mọi container xoá được.
-- **Tình huống xấu:** variant bị sửa → `sha256 mismatch`, không tạo container; registry tắt + base đã có →
-  vẫn 2 bản (`from the local copy`); registry tắt + chưa có base → bỏ aarch64 có lý do, vẫn đóng x86_64;
-  `--arch=sparc` → từ chối, không sót gì; thư mục đích không tồn tại → `cannot write`; container đã dừng vẫn pack.
-- **Wrapper Mac (`minicontainer-mac`) với `limactl` giả (máy ảo = chính máy này):** `-o ~/Desktop/...`,
-  `-o` tương đối, `--inspect`, `--unpack` file ngoài home đều đúng, thư mục trung chuyển sạch.
-  Chưa kiểm: Lima thật, bash 3.2 của macOS.
-- **Menu ở 60×20 và 120×40:** tiêu đề luôn hiện, không dòng nào tràn khung.
-- **`local-test.sh` (bản thử x86_64):** `PASS=148 FAIL=7 SKIP=15` (TONG 170). So với `main` 5606fd4 (144/7/15)
-  chỉ khác 4 bài mới, đều PASS; 7 FAIL là các bài cần controller cgroup, giống hệt `main`.
-- **Không kiểm được ở đây:** `apk add` / cài gói và phát lại gói khi ship (không có mạng tới dl-cdn), Lima thật
-  trên Mac, TV Box thật.
-- **Trên máy WSL của Tuấn (bản `6ab3934`):** `smoke-docker` 23/0, `smoke-ui` 35/0/0, `local-test`
-  `PASS=168 FAIL=0 SKIP=3`. Khi thử Ship trong menu: tên file `x86_64 + aarch64` được nhận → sửa (kiểm tên,
-  hỏi lại). Sau sửa: `smoke-ui` **36/0/0** (thêm bài tên sai; FAIL trên bản trước), uid 65534 35/0/1,
-  aarch64 và armv7l (qemu-user) 36/0/0 và `smoke-docker` 23/0; 0 warning trên ba CPU.
+- **PTY & SIGHUP (`pyte` 24×80, `60×20`, `120×40`):** container chạy nền gọi `setsid()` nên vẫn `RUNNING` khi thoát menu hoặc đóng terminal; `Stop` tức thì (`0,02 s`), không báo nhầm zombie; `Ctrl-C` khi pack chỉ huỷ pack (`rc=130`, 0 tệp `.part`, 0 thư mục tạm); `sudo` lưu vào `~/ship/` của user.
+- **Ma trận 3 CPU (`x86_64`, `aarch64`, `armv7l` qua `zig cc` + `qemu-user` + registry local):** **25/25** ca `ship` chéo đạt, tái sử dụng base offline, từ chối tệp cắt cụt/sai hash, xoá được container giải nén chưa `start`, tên tệp chứa khoảng trắng/`+` bị chặn và hỏi lại.
+- **WSL `x86_64` (`6ab3934` / `b2bd92a`):** `smoke-docker.sh` **23/0**, `smoke-ui.sh` **36/0/0** (non-root **35/0/1**), `local-test.sh` **168 PASS / 0 FAIL / 3 SKIP**; 0 warning trên cả 3 CPU (`x86_64`, `aarch64`, `armv7l`).
+- **Laptop `x86_64` (`v2.4.1` sau hợp nhất `b2bd92a`, `6.8.0-124-generic`):** `smoke-docker.sh` **23/0**, `smoke-ui.sh` **35/0/1** (non-root), kiểm thử PTY thật dưới `sudo` **15/15 PASS** (container sống sau khi đóng PTY & thoát menu, từ chối tên `x86_64 + aarch64` và hỏi lại, lưu vào `~/ship/` thuộc `uid=1000`, `rm` container giải nén chưa `start`, `stop` `0.10 s`).
 

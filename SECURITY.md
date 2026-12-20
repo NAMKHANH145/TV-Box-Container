@@ -1,46 +1,31 @@
-# Security policy
+# Chính sách bảo mật (`SECURITY.md`)
 
-## Supported versions
+## Phiên bản được hỗ trợ
 
-| Version | Security fixes |
+| Phiên bản | Bản vá bảo mật |
 |---|---|
-| 2.0.x (latest) | yes |
-| 1.5.x (N-1) | critical fixes only, until 2.1.0 |
-| older | no |
+| `2.4.x` (hiện tại) | Có |
+| `2.3.x` | Chỉ lỗi nghiêm trọng |
+| Cũ hơn | Không |
 
-## Reporting a vulnerability
+## Báo cáo lỗ hổng
 
-Use GitHub's private vulnerability reporting:
+Vui lòng báo cáo riêng qua GitHub Security Advisories, **không** mở issue công khai:
 <https://github.com/NAMKHANH145/TV-Box-Container/security/advisories/new>
 
-Do **not** open a public issue for a container escape, privilege escalation, signature-verification
-bypass, path traversal during image/package extraction, or a denial of service that affects the
-host. Include:
+Kèm theo: phiên bản (`minicontainer --version`), kernel (`uname -a`), các bước tái hiện tối giản (đã xoá mật khẩu/IP) và mức độ ảnh hưởng.
 
-- version and architecture (`minicontainer version --json`),
-- kernel and distro (`uname -a`),
-- the smallest reproduction you can share, with secrets removed,
-- expected impact (host root? data disclosure? reboot?).
+## Mô hình bảo mật
 
-Best-effort response: acknowledgement within 72 hours, a fix or mitigation plan within 14 days for
-confirmed high-severity issues. No bug bounty is offered.
+- Chương trình chạy bằng quyền `root` (không có chế độ rootless).
+- Cô lập dựa trên namespaces + `chroot` + cgroup v2 + seccomp (không phải máy ảo VM).
+- Không có tiến trình nền, không mở cổng nghe hay socket quản lý.
+- Tệp tải từ registry và gói tar bị xem là không tin cậy: từ chối đường dẫn tuyệt đối, `..`, device node/fifo; kiểm tra SHA-256 khi tải blob.
+- Không lưu IP, mật khẩu hay khoá riêng trong kho mã nguồn; dùng biến môi trường (`BOX`, `SSHPASS_FILE`, `MC_PULL_URL`).
 
-## Security model
+## Giới hạn đã biết
 
-- The binary runs as root by design. There is no rootless mode.
-- Isolation is namespaces + `chroot` + cgroup v2 + seccomp. It is **not** a VM and not a hardened
-  multi-tenant sandbox.
-- Container images and update packages are untrusted input: tar members with absolute paths or
-  `..`, device nodes and fifos are rejected; every downloaded blob is checked against its sha256.
-- There is no network listener, management socket or background daemon. The only long-lived helper
-  processes are per-container log, disk/health and restart keepers created only when the
-  corresponding flag is used.
-- Secrets must be passed with environment variables (`BOX`, `SSHPASS_FILE`, `MC_PULL_URL`); the
-  repository and test scripts never contain credentials.
-
-## Known limitations
-
-- `--net=bridge` has no outbound NAT or DNS.
-- Ports below 1024 cannot be bound in the container.
-- There is no emulation: a container runs only on the CPU its binaries were built for.
-- Docker seccomp profiles are translated through a syscall-name subset.
+- Cổng `< 1024` không bind được bên trong container.
+- Bridge không có DNS server riêng (dùng `/etc/hosts`).
+- Không giả lập CPU; container chỉ chạy trên CPU tương ứng với binary của nó.
+- Hồ sơ Seccomp JSON hỗ trợ tập con tên syscall có sẵn trong mã nguồn.

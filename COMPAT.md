@@ -1,110 +1,77 @@
-# Compatibility
+# COMPAT.md — Yêu cầu tương thích (`v2.4.1`)
 
-`minicontainer` is a Linux runtime, not a portability layer. Every row below is a real requirement
-with the command used to check it. If a mandatory row fails, `minicontainer check` exits non-zero.
+`minicontainer` là container runtime cho Linux, không hỗ trợ hệ điều hành khác hay cgroup v1. Nếu một điều kiện bắt buộc bị thiếu, `minicontainer check` sẽ báo `MISSING` kèm dòng `fix:` và thoát với mã khác 0.
 
-## Mandatory
+## Yêu cầu bắt buộc
 
-| Requirement | Why | Verify |
+| Yêu cầu | Lý do | Lệnh kiểm tra |
 |---|---|---|
-| Linux kernel ≥ 5.0 | user namespaces, cgroup v2, modern seccomp | `uname -r` |
-| cgroup v2 mounted at `/sys/fs/cgroup` | memory/cpu/pids/io limits; **no cgroup v1 fallback** | `test -f /sys/fs/cgroup/cgroup.controllers && cat /sys/fs/cgroup/cgroup.controllers` |
-| user namespaces enabled | uid/gid mapping for the container | `cat /proc/sys/user/max_user_namespaces` (or `kernel.unprivileged_userns_clone=1`) |
-| root | `chroot`, cgroup creation and mount setup | `id -u` → `0` |
-| `/bin/sh` in every rootfs/image | health checks, shell commands | `test -x /opt/rootfs/bin/sh` |
-| xattr support on the data filesystem | preserve file capabilities from image layers | `setfattr -n user.test -v 1 /var/lib/test && getfattr -n user.test /var/lib/test` |
-| writable `/run` and `/var/lib` | state and image store | `minicontainer check --json` |
+| Kernel Linux ≥ 5.0 | user namespaces, cgroup v2, seccomp mới | `uname -r` |
+| cgroup v2 tại `/sys/fs/cgroup` | giới hạn memory/cpu/pids/io (**không fallback v1**) | `cat /sys/fs/cgroup/cgroup.controllers` |
+| Bật user namespaces | ánh xạ UID/GID bên trong container | `cat /proc/sys/user/max_user_namespaces` |
+| Quyền `root` | `chroot`, tạo cgroup và mount | `id -u` → `0` |
+| `/bin/sh` trong rootfs/image | mở shell, chạy lệnh | `test -x /opt/rootfs/bin/sh` |
+| Hỗ trợ `xattr` trên phân vùng dữ liệu | giữ file capabilities khi giải nén layer | `setfattr -n user.test -v 1 /var/lib/test` |
+| Quyền ghi `/run` và `/var/lib` | lưu trạng thái và kho image | `minicontainer check --json` |
 
-## Feature requirements
+## Yêu cầu theo tính năng
 
-| Feature | Requirement | Verify |
+| Tính năng | Cần có | Kiểm tra |
 |---|---|---|
-| `--net=bridge` | `ip` (iproute2) and `iptables` with NAT | `command -v ip iptables && iptables -t nat -L` |
-| `pull registry` | `curl` and outbound HTTPS | `minicontainer check` (`curl` row) |
-| `--seccomp=FILE.json` | JSON profile using syscall names in the built-in subset | `minicontainer run --seccomp=profile.json ...` |
-| `shell` / `exec <id>` | a `/bin/sh` inside the image, and the container running | `minicontainer shell <id>` |
+| `--net=bridge` | `ip` (iproute2) và `iptables` có NAT | `command -v ip iptables && iptables -t nat -L` |
+| `pull` từ registry | `curl` và kết nối HTTPS ra ngoài | `minicontainer check` |
+| `--seccomp=FILE.json` | hồ sơ JSON dùng các syscall có trong bảng hỗ trợ | `minicontainer run --seccomp=profile.json ...` |
+| `shell` / `exec <id>` | `/bin/sh` trong image và container đang chạy | `minicontainer shell <id>` |
 
-## Architectures
+## Kiến trúc CPU
 
-| Arch | Binary | Status |
+| Kiến trúc | Bản build | Trạng thái |
 |---|---|---|
-| x86_64 | musl static (CI) / glibc static (local tests) | supported; full local matrix passes |
-| aarch64 | musl static (release) | **verified on S905W** (`6.18.38-meson64`): 203 PASS / 0 FAIL / 1 SKIP of 204 (v2.2.0), plus 14/0/0 device suite |
-| armv7l | musl static (CI) | build-only, experimental |
-| riscv64 | musl static (CI) | build-only, experimental |
-| i386 | not released | build may work, unsupported |
+| `x86_64` | musl static (CI) / glibc static (local) | Hỗ trợ đầy đủ (kiểm chứng trên laptop Ubuntu & Fedora) |
+| `aarch64` | musl static (CI / Buildroot) | Hỗ trợ đầy đủ (kiểm chứng trên TV Box S905W `6.18.38-meson64`) |
+| `armv7l` | musl static (CI) | Thử nghiệm (chỉ build CI, chưa đo phần cứng thật) |
+| `riscv64` | musl static (CI, `-no-pie`) | Thử nghiệm (chỉ build CI, chưa đo phần cứng thật) |
 
-## Root filesystem
+## Hệ thống tệp & thiết bị
 
-| Item | Support |
+| Mục | Hỗ trợ |
 |---|---|
-| Buildroot rootfs | yes (primary target) |
-| Alpine / musl | yes (absolute `/bin/sh → /bin/busybox` symlinks are handled) |
-| glibc images | yes if the rootfs ships its own loader and libs |
-| overlayfs | used by the image store; `chroot` is used at runtime |
-| `pivot_root` | **not used** — returns `EPERM` under this kernel's userns |
-| read-only rootfs | `--read-only`; writable paths become tmpfs, symlinks are skipped |
-| writes inside an image rootfs | only where the image is world-writable (`/tmp`); the rest is owned by the unmapped host root and returns `EACCES`. Use `-v` or `--mount tmpfs` for writable paths |
-| images that drop privileges (`user nginx;`, Dockerfile `USER`) | **fails at start** — `setgroups`/`initgroups` returns `EPERM` in the mapped-root userns (nginx:alpine errors on `/var/cache/nginx`). Run them as root inside (nginx: `user root; master_process off;`, mosquitto: `user root`) or run the binary as root |
-| device nodes inside images | rejected by image extraction; `/dev` is created by the runtime |
-| host device passthrough | `--device=SRC[:DST[:rwm]]` bind-mounts existing char/block nodes; all sources must share one host gid, mapped to container gid 0. No cgroup device allowlist; DAC and driver checks still apply. `:r` is mount-level only, so a driver may still accept writes. |
-| regular-file bind | `-v HOST_FILE:CTR_FILE` is supported; the target is created as a regular file, not a directory. |
-| read-only bind | `:ro` is enforced with a legacy remount or `mount_setattr(MOUNT_ATTR_RDONLY)`; it is not a substitute for device-level access control. |
-| device node `0600 root:root` | **not usable** — the container runs as host uid 65534 and the group bits are 0, so `--device=/dev/watchdog` style nodes return `EACCES`. Use a `0660` node or `chgrp`/`chmod` on the host. |
-| side effect of the device gid map | the whole container gets gid 0 == the device's host gid: files it creates in a bind mount carry that gid, and it holds that host group's DAC rights on paths it can see. Visible with `stat -c %g` on a file the container wrote. |
+| Rootfs Buildroot / Alpine / glibc | Có (xử lý được symlink tuyệt đối `/bin/sh -> /bin/busybox`; ảnh glibc cần tự kèm loader/lib) |
+| Lưu trữ image & đổi gốc | Kho image dùng overlayfs; runtime đổi gốc bằng `chroot` (không dùng `pivot_root` do `EPERM` dưới userns) |
+| Ghi bên trong container | Thư mục hệ thống thuộc root máy chủ nên chỉ đọc với UID `65534`. Từ `v2.4.1`, runtime tự tạo `/app` (`0755`, `65534:65534`) khi không bật `--read-only`; ngoài ra có thể ghi `/tmp` hoặc dùng `-v` |
+| Đường dẫn tới rootfs | Mọi thư mục cha phải có bit thực thi `o+x` để UID `65534` đi qua được (bản `v2.4.1` báo rõ thư mục chặn thay vì `Permission denied` chung chung) |
+| `--read-only` | Khoá chỉ đọc rootfs, gắn tmpfs cho `/tmp`, `/run`, `/dev/shm` |
+| Image tự hạ quyền (`nginx`, `mosquitto`) | Lỗi `setgroups`/`initgroups: EPERM` do userns 1-UID; cần cấu hình chạy `user root` bên trong |
+| `--device=SRC[:DST[:rwm]]` | Bind-mount node char/block có sẵn; ánh xạ container gid 0 sang host gid của thiết bị (các thiết bị phải cùng gid). Node `0600 root:root` vẫn `EACCES`. `:r` chỉ khoá ở mức mount, không có device-cgroup allowlist |
+| Bind tệp thường `-v HOST_FILE:CTR_FILE` | Có; tự tạo tệp đích thay vì thư mục |
+| Bind chỉ đọc `:ro` | Thử remount truyền thống trước, fallback sang `mount_setattr(MOUNT_ATTR_RDONLY)` |
 
-## Networking
+## Mạng
 
-| Item | Support |
+| Mục | Hỗ trợ |
 |---|---|
-| `--net=host` | yes (shares the host netns) |
-| `--net=isolated` | yes (new netns, `lo` up) |
-| `--net=bridge` | yes, 10.88.0.0/16, veth + iptables NAT |
-| DNS between containers | **no resolver**; names work through the `/etc/hosts` the bridge writes (`getent hosts <name>`, `ping <name>`) |
-| outbound NAT from bridge | yes (MASQUERADE of `10.88.0.0/16` onto the uplink; `ping 1.1.1.1` verified) |
-| TCP/UDP publish | yes, `-p host:container[/udp]` — from the LAN (`PREROUTING`) **and** from the host itself (`OUTPUT` + `route_localnet` on `mcbr0`). Needs `--net=bridge`: with `--net=host` there is no container address to forward to, and v2.2.0 refuses the combination instead of publishing nothing silently |
-| container's own name | the bridge writes the container's IP, name and hostname into `/etc/hosts`, so `socket.getfqdn()`/`hostname -f` resolve instantly instead of waiting on DNS |
-| DNS inside bridge | still **no working resolver** (only `/etc/hosts`): ship a reachable `nameserver` in the image if the app needs real DNS. A `127.0.0.1` nameserver fails fast, but musl still waits ~10 s on a nameserver it cannot reach |
-| container port < 1024 | **no** (`CAP_NET_BIND_SERVICE` is not granted) |
-| `--user <non-zero uid>` | **no** — the user namespace maps exactly one uid (`0 -> 65534`), so `setuid(1000)` is `EINVAL`; `--user 0:0` works |
-| image without a `/proc` directory | **yes** — the mount point is created on the host side before the userns starts |
+| `--net=host` | Có (dùng chung mạng máy chủ) |
+| `--net=isolated` | Có (netns riêng, tự bật `lo`) |
+| `--net=bridge` | Có (`mcbr0` `10.88.0.0/16`, veth + NAT MASQUERADE ra ngoài) |
+| Phân giải tên | Không có DNS server riêng; tên container được ghi vào `/etc/hosts` (kèm IP/tên/hostname của chính container) |
+| Mở cổng `-p HOST:CTR[/udp]` | Cần `--net=bridge`; hỗ trợ cả từ LAN (`PREROUTING`) và localhost (`OUTPUT` + `route_localnet`) |
+| Cổng < 1024 trong container | Không (thiếu `CAP_NET_BIND_SERVICE`) |
+| `--user <uid khác 0>` | Không (userns chỉ ánh xạ 1 UID: `0 -> 65534`) |
 
-## Explicitly unsupported
+## Không hỗ trợ (chủ đích)
 
-- cgroup v1 kernels, non-Linux hosts.
-- Rootless operation (the runtime needs root; userns is used *inside* the container).
-- Full Docker Compose, Kubernetes, Swarm, image push, buildkit.
-- GPU, swap accounting, NUMA, and a cgroup device allowlist (device nodes are bind-mounted, not allowlisted).
-- Live migration, checkpoint/restore.
-- Docker `default.json` seccomp profiles that reference syscalls outside the built-in name table.
-- Running a container as non-root (`--user <uid≠0`) — see row above; the userns maps exactly one uid.
-- `minicontainer docker ...` as a Docker engine: it is a flag translator over `run` (no daemon, no
-  image `Entrypoint`/`Cmd` layering, no `--privileged`, no TTY allocation — `-i`/`-t` are no-ops).
+- Kernel cgroup v1, hệ điều hành không phải Linux, chế độ rootless.
+- Giả lập CPU (QEMU) khi chạy container — dùng `ship --arch=...` để mang đúng rootfs cho từng CPU.
+- Các lệnh đã loại bỏ từ `v2.4.0`: `sdk`, `init`, `oci-run`, `service`, `metrics`/journald, `watchdog` CLI, `export`/`import`, `load`/`save`, chữ ký minisign (`--sig`/`--verify`), `compose`, OTA A/B.
+- `docker run` chỉ là lớp dịch cờ tương thích tập con sang `run`, không phải Docker daemon.
+- GPU, swap accounting, NUMA, Kubernetes, Swarm, live migration, checkpoint/restore.
 
-## Verified environment
+## Môi trường đã kiểm chứng
 
-The numbers in this repository were produced on:
+Chi tiết từng bộ test và số liệu xem [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md):
 
-- x86_64, Ubuntu 22.04 / Ubuntu 24.04 privileged container, host kernel `6.8.0-124-generic`:
-  **186 PASS / 0 FAIL / 10 SKIP** of 196 with the CI job's own command (`bash local-test.sh`) at v2.1.0.
-- aarch64 musl: 329,584 bytes (local Buildroot toolchain), 0 warnings.
-- S905W, Ubuntu 26.04, kernel `6.18.38-meson64`, 1.8 GB RAM, root **at v2.2.0 (2026-12-06)**:
-  `bash test.sh` **203 PASS / 0 FAIL / 1 SKIP (204 total)**, `test-compat.sh` **14/0/0**,
-  `run /bin/true` **58–68 ms** (`docker run --rm alpine:3.19 /bin/true` on the same board: 1770 ms),
-  matrix run with Docker's own `portainer`+`samba` containers up, and **0 cgroups / 0 mounts /
-  0 state** left after it. Earlier (v2.1.0) figures: 195/0/1 of 196, p50 59–67 ms, five reboots with
-  live containers leaving no cgroup/veth/iptables/state, `/dev/watchdog` feeding and resetting the
-  board, journald receiving `container start/exit`, five recipes plus a microservice shipped from a
-  laptop.
-- Four architectures build under the 336 KiB gate (300 KiB before v2.2.0): aarch64 277,400 / armv7l 260,092 /
-  riscv64 248,696 / x86_64 253,136 bytes at v2.1.0 (aarch64 is 329,584 B at v2.2.0), and
-  `install.sh` installs the right asset for each.
-- `build/smoke-docker.sh` (23 checks) and `build/smoke-ui.sh` (30 checks) run without root on every push.
-- `v2.4.0` (2026-12-16): Slim-First build keeping core + UX + `ship` + `shipwheel`
-  + `TEST_HEAVY` + `mac/`, plus selective restores of `docker run` facade, `--seccomp=strict`, and
-  `catalog/apps.json` v2. Removed from binary: `sdk`, `init`, `oci-run`, `service`, `metrics`/journald,
-  `watchdog` CLI, `export`/`import`, `load`/`save`, and minisign (`--sig`/`--verify`). CI 4-arch gate:
-  368,640 B (360 KiB).
-
-Still pending: 24 h soak (deferred on purpose). See
-[progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md).
+- **CI `v2.4.1` / `5606fd4` (4 arch `musl` static, gate `368,640 B`):** `x86_64` `309,160 B`, `riscv64` `317,616 B`, `armv7l` `321,012 B`, `aarch64` `329,656 B` (đều dưới ngưỡng 360 KiB).
+- **TV Box S905W (`aarch64`, kernel `6.18.38-meson64`, 1.8 GB RAM):** `test.sh` **166/0/1**, `test-compat.sh` **13/0/1**, `smoke-ui.sh` **30/0/0**, `smoke-docker.sh` **23/0**, `bench.sh` 1000 lượt **P50=63 / P95=73 / P99=78 ms**, stress 20x SIGINT **0 rò rỉ**. Đã kiểm chứng `ship --unpack` chéo từ laptop tự cài lại `nano` native `aarch64`.
+- **Laptop `x86_64` (Ubuntu, kernel `6.8.0-124-generic`):** `local-test.sh` **163/0/4**, `test-compat.sh` **13/0/1**, `smoke-ui.sh` **32/0/0**, `smoke-docker.sh` **23/0**, `bench.sh` 1000 lượt **P50=3 / P95=5 / P99=6 ms**.
+- **Fedora 44 `x86_64` (`homeserver`, kernel `7.2.9-200.fc44.x86_64`):** `test-compat.sh` **13/0/1**, `bench.sh` 1000 lượt **P50=19 / P95=24 / P99=26 ms**, `TEST_HEAVY` chiều `aarch64 -> x86_64` **6/0**.
+- **Jetson Nano (`aarch64`, kernel `4.9.337-tegra`):** `check --json` từ chối đúng do thiếu kernel ≥ 5.0 và cgroup v2.

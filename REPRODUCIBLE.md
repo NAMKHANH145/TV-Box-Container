@@ -1,11 +1,8 @@
-# Reproducing a release build
+# Tái tạo bản build phát hành (`REPRODUCIBLE.md`)
 
-The published binaries are static musl builds. This is the exact toolchain and command used by CI
-and by `build/release.sh`.
+Binary phát hành là tệp tĩnh `musl` được CI build bằng image Docker `muslcc/x86_64:<target>` (ngưỡng kích thước tối đa **`368,640 B` = `360 KiB`**).
 
-## Toolchain
-
-CI uses the maintainer-published Docker images (musl.cc blocks GitHub runner IPs):
+## Build bằng Docker (giống CI)
 
 ```bash
 docker run --rm -v "$PWD":/io -w /io/build \
@@ -14,11 +11,9 @@ docker run --rm -v "$PWD":/io -w /io/build \
          -o minicontainer src/*.c && strip -s minicontainer'
 ```
 
-Replace `aarch64-linux-musl` with `x86_64-linux-musl`, `armv7l-linux-musleabihf` or
-`riscv64-linux-musl` for the other assets. The Makefile uses the same flags; the Docker images do
-not ship `make`, so CI invokes `gcc` directly.
+Thay `aarch64-linux-musl` bằng `x86_64-linux-musl`, `armv7l-linux-musleabihf` hoặc `riscv64-linux-musl` (với `riscv64` thêm `-no-pie`).
 
-## Local (Buildroot toolchain)
+## Build cục bộ (Buildroot musl)
 
 ```bash
 cd build
@@ -27,23 +22,14 @@ stat -c '%n %s bytes' minicontainer
 sha256sum minicontainer
 ```
 
-## Verify an artifact
+## Xác minh tệp tải từ GitHub Release
 
 ```bash
-curl -fsSLO https://github.com/NAMKHANH145/TV-Box-Container/releases/download/v2.0.0/SHA256SUMS.txt
-curl -fsSLO https://github.com/NAMKHANH145/TV-Box-Container/releases/download/v2.0.0/minicontainer-linux-aarch64
+curl -fsSLO https://github.com/NAMKHANH145/TV-Box-Container/releases/latest/download/SHA256SUMS.txt
+curl -fsSLO https://github.com/NAMKHANH145/TV-Box-Container/releases/latest/download/minicontainer-linux-aarch64
 sha256sum -c SHA256SUMS.txt --ignore-missing
 chmod +x minicontainer-linux-aarch64
-./minicontainer-linux-aarch64 version --json   # fails on x86_64: wrong arch on purpose
+./minicontainer-linux-aarch64 --version
 ```
 
-`install.sh` performs the same checksum verification before installing and optionally verifies a
-minisign signature with `MC_MINISIGN_PUB=/path/release.pub`.
-
-## Bit-for-bit expectations
-
-The source, flags and toolchain image are pinned. `strip` and the compiler's build-id can still make
-byte-identical output depend on the toolchain image digest, so the project publishes **SHA256SUMS**
-as the authoritative identity rather than promising bit-reproducible builds. Rebuild, compare
-`version --json`, `check --json`, the binary size, and run `build/local-test.sh` before trusting a
-self-built replacement.
+Dự án dùng `SHA256SUMS.txt` làm định danh kiểm chứng chính thức cho từng bản phát hành. (Hỗ trợ chữ ký minisign đã được gỡ bỏ từ `v2.4.0`.)

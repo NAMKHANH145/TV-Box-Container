@@ -24,7 +24,7 @@
 #include <linux/seccomp.h>
 
 #define STACK_SIZE (1024 * 1024)
-#define MC_VERSION "2.4.0"
+#define MC_VERSION "2.4.1"
 
 /* Compile-time target arch/libc — used by `--version`, `check`,
  * `ship` and the rootfs arch guard in run.c. */

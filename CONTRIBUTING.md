@@ -1,51 +1,26 @@
-# Contributing
+# Hướng dẫn đóng góp (`CONTRIBUTING.md`)
 
-## Before you start
+## Nguyên tắc chung
 
-- Read `AGENTS.md` (project rules), then `README.md`, `COMPAT.md` and `FINAL.md`.
-- One binary, zero daemon, no new runtime dependency. A feature that needs a supervisor, an HTTP
-  API or cgroup v1 is out of scope.
-- Never commit IP addresses, passwords, private keys, built rootfs images or `build/buildroot/`.
+- Đọc [AGENTS.md](AGENTS.md), [README.md](README.md), [COMPAT.md](COMPAT.md) và [FINAL.md](FINAL.md) trước khi sửa mã.
+- Giữ thiết kế: **một tệp thực thi tĩnh, không dịch vụ nền, không thêm thư viện phụ thuộc lúc chạy.**
+- Không commit IP thật, mật khẩu, khoá riêng, binary đã build, rootfs hoặc thư mục `build/buildroot/`.
 
-## Build
-
-```bash
-cd build
-make clean && make && make tools                 # aarch64 musl (default toolchain)
-make clean && make CC=gcc STRIP=strip            # native x86_64 for tests
-```
-
-Both builds must be **0 warnings**. The release build uses `-Os` with section GC to stay under the
-300 KB CI ceiling.
-
-## Test
+## Build & kiểm thử
 
 ```bash
 cd build
-bash smoke-ui.sh           # no root, no hardware
-bash local-test.sh         # root on any Linux with cgroup v2
-bash test.sh               # full matrix on the S905W (root)
+make clean && make && make tools && make check   # 0 warning, smoke-docker + smoke-ui
 ```
 
-Never run `test.sh` and `soak.sh` at the same time: their cleanup assertions are global. Any new
-number must be written to `progress/VERIFICATION_LOG.md`; do not invent measurements. If hardware
-was not available, say so explicitly.
+Kiểm thử đầy đủ (cần `root` + cgroup v2): `bash build/local-test.sh` hoặc `bash build/test.sh` trên TV Box. Không chạy `test.sh` song song với `soak.sh`.
 
-## Commits and pull requests
+- Kích thước bản phát hành `musl` 4 kiến trúc phải dưới ngưỡng CI **`368,640 B` (`360 KiB`)**.
+- Mọi số liệu mới phải đo thật và ghi vào [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md).
 
-- Small, focused commits; stage files by name (`git add path`), never `git add -A`.
-- Do not force-push `main` or rewrite shared history.
-- Explain *why* in the commit body; include the test command and result for user-visible changes.
-- A pull request needs: build clean on both toolchains, a test case for new behavior, docs updated,
-  and no secrets.
+## Commit & Pull Request
 
-## Adding a seccomp syscall name
-
-`build/src/seccomp.c` contains the JSON-profile name table and the `__NR_*` ifdefs for four
-architectures. Add the name with the correct `#ifdef`, then rebuild every architecture in the CI
-matrix.
-
-## Security
-
-Report vulnerabilities privately per `SECURITY.md`. Do not include exploit details in a public
-issue or pull request.
+- Commit nhỏ, rõ ràng; stage theo tên tệp (`git add <file>`), không dùng `git add -A`.
+- Không force-push `main`.
+- Báo cáo rõ lệnh đã chạy và kết quả test khi thay đổi hành vi người dùng.
+- Báo lỗi bảo mật riêng theo [SECURITY.md](SECURITY.md).
