@@ -2606,8 +2606,22 @@ static void ui_act_ship(void) {
             "packs both so one file runs on laptop and TV Box offline",
             "type comma-separated archs (e.g. aarch64,armv7l)",
         };
-        static int asel2;
-        int ap = ui_menu("Which machines should run it?", alabel, ahelp, 6, &asel2, UI_KEYS, status);
+        /* Start on this machine's own CPU and say so. Row 1 (x86_64) used to be
+         * preselected everywhere: Enter on a TV Box or a Mac packed a file that
+         * box could not run, after downloading an x86_64 base first. */
+        static const char *const acpu[] = { "x86_64", "aarch64", "armv7l", "riscv64" };
+        static int asel2 = -1;
+        static char alab[6][UI_LINE];
+        const char *albl[6];
+        int here = -1;
+        for (int i = 0; i < 4; i++)
+            if (!strcmp(acpu[i], MC_ARCH)) here = i;
+        for (int i = 0; i < 6; i++) {
+            snprintf(alab[i], sizeof alab[i], "%s%s", alabel[i], i == here ? "   <- this machine" : "");
+            albl[i] = alab[i];
+        }
+        if (asel2 < 0) asel2 = here >= 0 ? here : 0;
+        int ap = ui_menu("Which machines should run it?", albl, ahelp, 6, &asel2, UI_KEYS, status);
         if (ap < 0) continue;
         static char archbuf[128];
         if (ap == 0) snprintf(archbuf, sizeof archbuf, "x86_64");
