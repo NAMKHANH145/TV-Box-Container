@@ -27,6 +27,10 @@ fi
 # that user's real ~/ship instead of the test's HOME. Tests that want sudo set
 # their own (9e).
 unset SUDO_USER SUDO_UID SUDO_GID SUDO_COMMAND
+# The CPU this binary was built for (not `uname -m`: under qemu-user, or on a
+# box with a 64-bit kernel and a 32-bit userland, the two differ).
+MCARCH=$("$MC" --version 2>/dev/null | sed -n 's/^minicontainer [^ ]* (\([^,]*\),.*/\1/p')
+[ -n "$MCARCH" ] || MCARCH=$(uname -m)
 tmp=$(mktemp -d /tmp/mc-ui.XXXXXX) || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
@@ -236,7 +240,7 @@ JSON
     printf 'base\n' >"$tmp/base3/images/alpine-3.19/rootfs/bin/base"
     printf 'base\n' >"$tmp/ctr3/bin/base"
     head -c 64000000 /dev/urandom >"$tmp/ctr3/app/blob" 2>/dev/null
-    printf 'name=alpine-3.19\ntag=alpine:3.19\narch=%s\n' "$(uname -m)" \
+    printf 'name=alpine-3.19\ntag=alpine:3.19\narch=%s\n' "$MCARCH" \
         >"$tmp/base3/images/alpine-3.19/meta"
     printf 'rootfs=%s\nimage=alpine-3.19\nnet=host\n' "$tmp/ctr3" >"$tmp/state3/slow/config"
     printf '%s\n' "$tmp/ctr3" >"$tmp/state3/slow/rootfs"
@@ -253,7 +257,8 @@ JSON
     kill "$squatter3" 2>/dev/null
     after=$(ls -d /var/tmp/mc-ship-* 2>/dev/null | wc -l)
     if grep -aq "Packing cancelled - nothing was saved" "$tmp/tui5c" \
-        && grep -aq "ship: $(uname -m): copying the base" "$tmp/tui5c" \
+        && grep -aq "ship: $MCARCH: copying the base" "$tmp/tui5c" \
+        && grep -aq "<- this machine" "$tmp/tui5c" \
         && ! grep -aq "zz" "$tmp/tui5c" && grep -aq "bye." "$tmp/tui5c" \
         && [ ! -e "$st3/ship/slow.tar.gz.part" ] && [ ! -e "$st3/ship/slow.tar.gz" ] \
         && [ "$after" -le "$before" ]; then
@@ -282,7 +287,7 @@ JSON
         own=$(stat -c %u "$tmp/u4/ship/slow.tar.gz" 2>/dev/null)
         if [ "$own" = "4242" ] && grep -aq "saved as   $tmp/u4/ship/slow.tar.gz" "$tmp/tui5d" \
             && grep -aq "your own home, not /root" "$tmp/tui5d" \
-            && grep -aq "runs on    $(uname -m)" "$tmp/tui5d"; then
+            && grep -aq "runs on    $MCARCH" "$tmp/tui5d"; then
             ok "menu (pty): under sudo, Ship saves into the user's own home, owned by them"
         else
             bad "menu pty ship sudo home" "rc=$rc owner=$own"

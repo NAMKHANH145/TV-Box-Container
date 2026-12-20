@@ -64,6 +64,10 @@ All measured numbers refer to the environment recorded in
 - **Tên file Ship có dấu cách hoặc `+` lọt qua** (thông báo nói chỉ nhận chữ, số, `-`, `_` nhưng không kiểm),
   ra file như `x86_64 + aarch64.tar.gz` (gặp khi test trên WSL: gõ tên CPU vào ô tên file). Giờ chỉ nhận chữ, số,
   `- _ .`; tên sai thì báo và hỏi lại, không bỏ cả lần pack; câu hỏi ghi rõ "only the name".
+- **Chọn CPU khi Ship mặc định là x86_64 trên mọi máy.** Trên TV Box / Mac (aarch64), bấm Enter là đóng gói
+  cho x86_64: tải base x86_64 trước, ra file mà chính máy đó không chạy được. Giờ con trỏ đứng sẵn ở CPU của
+  máy đang chạy, dòng đó ghi `<- this machine`. (Lộ ra khi chạy `smoke-ui` trên máy ảo aarch64 thật của Mac:
+  2 bài Ship hết giờ vì phải tải base x86_64.) Test lấy CPU từ `minicontainer --version` thay cho `uname -m`.
 
 ### Tests
 - `smoke-ui.sh` thêm 2 bài PTY (bấm phím thật vào menu): pack hiện tiến độ ngay + Ctrl-C huỷ pack mà không

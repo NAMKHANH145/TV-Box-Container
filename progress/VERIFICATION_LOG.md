@@ -194,3 +194,13 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
   hỏi lại). Sau sửa: `smoke-ui` **36/0/0** (thêm bài tên sai; FAIL trên bản trước), uid 65534 35/0/1,
   aarch64 và armv7l (qemu-user) 36/0/0 và `smoke-docker` 23/0; 0 warning trên ba CPU.
 
+### 2026-12-20 — Mac thật (Apple Silicon, Lima 2.3.1, máy ảo Ubuntu aarch64, kernel 7.0.0-48)
+
+- `minicontainer-mac setup` / `update` từ `b2bd92a`: `check` đủ 11 mục `ok`, `arch aarch64`, cgroup v2 đủ controller.
+- Trong máy ảo (bản build từ repo chép sang `/tmp/tvb`): `smoke-docker` **23/0**; `local-test.sh`
+  **PASS=168 FAIL=0 SKIP=3** (TONG 171, giống WSL); `smoke-ui` **34/2**: `ship cancel` và `ship sudo home` -
+  menu chọn sẵn x86_64, trên aarch64 thật phải tải base x86_64 từ Docker Hub nên bài test hết giờ (file vẫn
+  tạo đúng chủ 4242). Dưới qemu-user bài đó qua vì `uname -m` báo CPU máy chủ.
+- Sửa: chọn sẵn CPU của máy (`<- this machine`), test dùng `--version`. Sau sửa (sandbox): x86_64 36/0/0,
+  aarch64 và armv7l (qemu) 36/0/0, uid 65534 35/0/1; 0 warning. Chưa chạy lại trên Mac.
+
