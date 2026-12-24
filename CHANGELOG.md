@@ -3,6 +3,32 @@
 All measured numbers refer to the environment recorded in
 [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md). Hardware-only claims are marked.
 
+## Unreleased — gọn code + ship tiếp từ máy nhận (branch `fix/ship-on-dinh`)
+
+### Fixed
+- **Ship tiếp một container đã nhận (demo03: PC → Mac → TV Box → Mac).** Máy nhận chỉ có container, không có
+  image nền trong kho, nên `ship` dừng với `has no base image in the store here` (kèm lời khuyên
+  `pull alpine-3.19` không chạy được). Giờ: cho CPU của chính máy đó, ship đóng nguyên container (không cần
+  mạng, /tmp và các thư mục runtime vẫn bỏ trống); cho CPU khác, tải image nền một lần rồi đóng như thường;
+  không có mạng thì vẫn đóng bản cho CPU của máy và nói rõ vì sao bỏ CPU kia.
+- **Gói mang theo tên registry của image nền** (`image-ref`, ví dụ `localhost:5443/alpine:3.19`), nên máy nhận
+  tải được image nền cho CPU khác dù kho của nó chỉ biết tên `alpine-3.19`.
+- **`rm` / `gc` không còn để lại "container ma".** Hai chỗ xoá thư mục trạng thái mỗi chỗ tự liệt kê file và
+  thiếu `packages`, `Dockerfile` (container ship có cài gói): thư mục còn lại, `ps` vẫn hiện tên nhưng mọi lệnh
+  báo `no such container`. Giờ dùng chung một danh sách (thêm `image-ref`, `packages`, `Dockerfile`).
+- `unpack` gọi `pull` bằng chính file đang chạy (`/proc/self/exe`) thay vì `/usr/local/bin/minicontainer`
+  cố định: chạy `./minicontainer` từ thư mục build hay cài ở chỗ khác vẫn tải được image.
+
+### Changed (gọn code, không đổi chức năng)
+- **seccomp strict và default dùng chung một bảng tên syscall.** 5 file sinh tự động `seccomp_strict_*.c`
+  (5 × 737 dòng, giống hệt nhau trừ tên CPU) và `generate_seccomp.py` (272 dòng) được thay bằng hai danh
+  sách tên trong `seccomp.c`, dựng thành BPF lúc chạy qua `sc_names[]`. Đã so filter cũ và mới trên x86_64,
+  aarch64, armv7l, riscv64, i386: cùng tập syscall, cùng hành động, cùng độ dài chương trình BPF.
+  Bảng tên thêm 18 tên (kcmp, landlock_*, pkey_*, quotactl, umask, ...) nên `--seccomp-profile` cũng nhận ra chúng.
+- Bỏ 4 hàm không ai gọi (`cgroup_v2_set_limit`, `mc_manifest_has`, `manifest_find`, `namespace_setup_ro`);
+  `rm` và `gc` dùng chung `state_unlink_all()` thay cho hai danh sách 14–15 dòng chép tay.
+- `build/src`: 19 181 → ~15 550 dòng (−19 %); tính cả `generate_seccomp.py`: −20 %.
+
 ## Unreleased — Ship ổn định qua menu (branch `fix/ship-on-dinh`)
 
 ### Fixed

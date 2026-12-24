@@ -554,6 +554,9 @@ t "P4.7b ship: says /tmp is not packed instead of dropping it silently" grep -q 
 t "P4.7b ship: a container unpacked and never started can be removed" sh -c "MC_IMG_BASE=$PT $MC ship --unpack $PT/p.tar.gz >$PT/u.log 2>&1 && N=\$(sed -n 's/^unpacked: \\([^ ]*\\) .*/\\1/p' $PT/u.log) && [ -n \"\$N\" ] && MC_IMG_BASE=$PT $MC rm \$N >/dev/null 2>&1 && [ ! -e /run/minicontainer/\$N ]"
 t "P4.7b ship: --inspect into a reader that quits early leaves no staging dir" sh -c "n=\$(ls /var/tmp | grep -c mc-ship-); $MC ship --inspect $PT/p.tar.gz | true; sleep 0.3; [ \$(ls /var/tmp | grep -c mc-ship-) -le \$n ]"
 t "P4.7b ship: an unknown CPU is refused and leaves no staging dir" sh -c "n=\$(ls /var/tmp | grep -c mc-ship-); ! MC_IMG_BASE=$PT MC_STATE_BASE=$PT/state $MC ship --container p1 --arch=sparc -o $PT/x.tar.gz >/dev/null 2>&1 && [ \$(ls /var/tmp | grep -c mc-ship-) -le \$n ]"
+# demo03: a machine that only received the container (no base image in its
+# store) packs it again for its own CPU, offline, and the files come through.
+t "P4.7b ship: a received container (no base image here) ships on, offline" sh -c "mkdir -p $PT/rx/state && MC_IMG_BASE=$PT/rx MC_STATE_BASE=$PT/rx/state $MC ship --unpack $PT/p.tar.gz >$PT/rx.log 2>&1 && N=\$(sed -n 's/^unpacked: \\([^ ]*\\) .*/\\1/p' $PT/rx.log) && MC_IMG_BASE=$PT/rx MC_STATE_BASE=$PT/rx/state $MC ship --container \$N --arch=$(uname -m) -o $PT/q.tar.gz >$PT/q.log 2>&1 && grep -q 'packing the whole container' $PT/q.log && mkdir -p $PT/rx2/state && MC_IMG_BASE=$PT/rx2 MC_STATE_BASE=$PT/rx2/state $MC ship --unpack $PT/q.tar.gz >/dev/null 2>&1 && grep -rqs portable-marker $PT/rx2/containers/*/rootfs/opt/app/m.txt && ! ls $PT/rx2/containers/*/rootfs/tmp/scratch >/dev/null 2>&1"
 rm -rf $PT
 
 echo "=== P4.8: enter a container and come back out ==="

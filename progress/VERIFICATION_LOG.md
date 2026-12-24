@@ -204,3 +204,21 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
 - Sửa: chọn sẵn CPU của máy (`<- this machine`), test dùng `--version`. Sau sửa (sandbox): x86_64 36/0/0,
   aarch64 và armv7l (qemu) 36/0/0, uid 65534 35/0/1; 0 warning. Chưa chạy lại trên Mac.
 
+
+### 2026-12-24 — gọn code + ship tiếp từ máy nhận (sandbox x86_64; aarch64/armv7l qua qemu-user)
+
+- **Kích thước:** `build/src` 19 181 → 15 535 dòng (−19 %); bỏ thêm `generate_seccomp.py` (272 dòng).
+- **seccomp:** filter mới so với filter cũ (bắt `prctl`, liệt kê từng lệnh BPF) trên x86_64, aarch64, armv7l,
+  riscv64, i386: default và strict cùng tập syscall, cùng hành động, cùng độ dài (vd x86_64 strict 469 lệnh,
+  default 47). `local-test`: `seccomp strict: allows echo` / `blocks mount` PASS như bản cũ.
+- **Build:** 0 warning với cờ của Makefile trên x86_64; 0 warning cross (zig cc) cho aarch64, armv7l, riscv64, i386.
+  `-Wextra`: 36 cảnh báo `-Wformat-truncation`, đúng bằng bản `a4e6878` (không có cảnh báo mới).
+- **smoke-docker / smoke-ui:** x86_64, aarch64, armv7l đều **23/0** và **36/0/0**.
+- **Ma trận ship** (Mac aarch64 → PC x86_64 → Mac, TV Box armv7l): **25/25**.
+- **demo03** (PC → Mac → TV Box → Mac, TV Box → PC; máy nhận không có image nền): **17/17**. Bản `a4e6878` dừng
+  ở bước Mac/TV Box ship tiếp (`has no base image in the store here`), đúng như log demo03.
+- **local-test (bản thử sandbox):** `PASS=127 FAIL=29 SKIP=15`; bản `a4e6878` cùng máy, cùng lúc:
+  `PASS=126 FAIL=30 SKIP=15`. Danh sách FAIL giống hệt (cgroup giả của sandbox), trừ bài mới
+  `ship: a received container ... ships on, offline` (FAIL ở bản cũ, PASS ở bản mới). Bản thử bỏ vòng chờ
+  của `gc` cho cả hai bản, vì cgroup giả ở đây không xoá được và mỗi lượt `gc` mất khoảng 8 phút.
+- **Chưa kiểm:** Lima thật trên Mac, TV Box thật, mạng thật tới Docker Hub (sandbox chặn).

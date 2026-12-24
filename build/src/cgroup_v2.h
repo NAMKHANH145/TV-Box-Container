@@ -10,11 +10,6 @@ int cgroup_v2_create(const struct cgroup_v2_cfg *cfg, char *cgdir, size_t cgdir_
 int cgroup_v2_set_high(const char *cgdir, long memory_high);
 int cgroup_v2_set_weight(const char *cgdir, long cpu_weight);
 
-/* Set a single controller limit (memory.max, cpu.max, pids.max, io.max).
- * controller: "memory", "cpu", "pids", "io"
- * value: string value (e.g., "1000000", "20000 100000", "64", "8:0 rbps=1048576 wbps=1048576") */
-int cgroup_v2_set_limit(const char *cgdir, const char *controller, const char *value);
-
 /* Attach a PID to the cgroup (write to cgroup.procs). */
 int cgroup_v2_attach(const char *cgdir, pid_t pid);
 

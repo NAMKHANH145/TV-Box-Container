@@ -80,19 +80,6 @@ int cgroup_v2_set_weight(const char *cgdir, long cpu_weight) {
     return write_cgroup_file_die(cgdir, "cpu.weight", v);
 }
 
-int cgroup_v2_set_limit(const char *cgdir, const char *controller, const char *value) {
-    if (strcmp(controller, "memory") == 0)
-        return write_cgroup_file(cgdir, "memory.max", value);
-    if (strcmp(controller, "cpu") == 0)
-        return write_cgroup_file(cgdir, "cpu.max", value);
-    if (strcmp(controller, "pids") == 0)
-        return write_cgroup_file(cgdir, "pids.max", value);
-    if (strcmp(controller, "io") == 0)
-        return write_cgroup_file(cgdir, "io.max", value);
-    errno = EINVAL;
-    return -1;
-}
-
 int cgroup_v2_attach(const char *cgdir, pid_t pid) {
     char v[BUF_SIZE_SMALL];
     snprintf(v, sizeof v, "%d", pid);

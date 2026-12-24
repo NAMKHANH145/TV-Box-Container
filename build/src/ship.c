@@ -412,14 +412,58 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         snprintf(image, sizeof image, "%s", from);
     }
 
+    /* The registry ref of the base ("alpine:3.22"): the store only knows it by
+     * name ("alpine-3.22"). It travels in the bundle as image-ref, so a machine
+     * that received this container can still fetch the base for another CPU. */
+    char image_ref[BUF_SIZE_MEDIUM] = "";
+    {
+        char p[PATH_MAX], sn[BUF_SIZE_MEDIUM], mb[BUF_SIZE_LARGE];
+        if (fmt_path(p, sizeof p, "%s/image-ref", dir) != 0 ||
+            read_small(p, image_ref, sizeof image_ref) != 0) {
+            image_ref[0] = 0;
+            img_store_name(image, sn, sizeof sn);
+            if (image[0] && fmt_path(p, sizeof p, "%s/images/%s/meta", img_base(), sn) == 0 &&
+                read_small(p, mb, sizeof mb) == 0)
+                for (char *ln = strtok(mb, "\n"); ln; ln = strtok(NULL, "\n"))
+                    if (strncmp(ln, "tag=", 4) == 0) snprintf(image_ref, sizeof image_ref, "%s", ln + 4);
+        }
+        if (!strchr(image_ref, ':') && !strchr(image_ref, '/')) image_ref[0] = 0;
+    }
+
     char base[PATH_MAX], store[PATH_MAX];
     img_store_name(image, store, sizeof store);
+    /* No base image here: typical for a container that arrived by ship/unpack
+     * (demo03: PC -> TV Box, then TV Box -> Mac). For this machine's own CPU
+     * the whole rootfs is packed as it is (offline, nothing to compare). Only
+     * another CPU needs the base, to tell this container's files apart: pull
+     * it once, and if that fails pack this CPU alone. */
+    int whole = 0;
+    int want_foreign = 0;
+    if (archlist)
+        for (const char *p = archlist; *p; ) {
+            size_t l = strcspn(p, ",");
+            if (l && (l != strlen(MC_ARCH) || strncmp(p, MC_ARCH, l) != 0)) want_foreign = 1;
+            p += l + (p[l] == ',');
+        }
     if (!image[0] || img_rootfs(store, base, sizeof base) != 0 || access(base, F_OK) != 0) {
-        fprintf(stderr, "minicontainer: ship --portable: '%s' has no base image in the store here.\n"
-                        "  A portable bundle needs the base to compute what changed.\n"
-                        "  Pull it first (minicontainer pull %s), or pack the whole container.\n",
-                id, image[0] ? image : "<image>");
-        return 1;
+        if (want_foreign && image[0]) {
+            printf("ship: the base image %s is not in the store here; fetching it once\n", image);
+            fflush(stdout);
+            char *const pv[] = { (char *)"/proc/self/exe", (char *)"pull",
+                                 image_ref[0] ? image_ref : image, NULL };
+            if (run_wait(pv) != 0 || img_rootfs(store, base, sizeof base) != 0 ||
+                access(base, F_OK) != 0)
+                whole = 1;
+        } else
+            whole = 1;
+        if (whole) {
+            printf("ship: no base image %s here - packing the whole container for %s\n",
+                   image[0] ? image : "(unknown)", MC_ARCH);
+            if (want_foreign)
+                printf("      other CPUs need that base: pull %s once (network), then ship again\n",
+                       image[0] ? image : "<image>");
+            snprintf(base, sizeof base, "%s", rootfs);
+        }
     }
 
     /* The pristine image is what we diff against. Images keep that manifest from
@@ -434,6 +478,9 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
     fmt_path(man, sizeof man, "%s/manifest", imgdir);
     int shared = (strcmp(rootfs, base) == 0);
     struct mc_manifest *mb = NULL, *mc = NULL;
+    struct portable_list pl;
+    memset(&pl, 0, sizeof pl);
+    if (whole) goto diffed;               /* everything is "the base": no delta */
     if (mc_manifest_load(man, &mb) != 0) {
         if (shared) {
             fprintf(stderr,
@@ -449,8 +496,6 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         }
         mc_manifest_save(mb, man);            /* remember it for next time */
     }
-    struct portable_list pl;
-    memset(&pl, 0, sizeof pl);
     if (mc_manifest_build(rootfs, &mc) < 0) {
         fprintf(stderr, "minicontainer: ship --portable: cannot read the rootfs\n");
         mc_manifest_free(mb);
@@ -465,6 +510,7 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         pl_free(&pl);
         return 1;
     }
+diffed:
 
     {
         struct sigaction sa;
@@ -543,7 +589,12 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
         if (strcmp(archs[ai], MC_ARCH) != 0)
             printf("ship: %s: getting the %s base for that CPU (downloaded once, then reused)\n",
                    archs[ai], image);
-        if (mc_base_for_arch(image, archs[ai], base, sizeof base) != 0) {
+        if (whole && strcmp(archs[ai], MC_ARCH) != 0) {
+            printf("ship: skipping %s - no '%s' base here to pack for that CPU\n", archs[ai], image);
+            continue;
+        }
+        if (whole) snprintf(base, sizeof base, "%s", rootfs);
+        else if (mc_base_for_arch(image, archs[ai], base, sizeof base) != 0) {
             /* No `pull --platform=... <image>` hint here: that would put the other
              * CPU's image into this machine's store under the same name and replace
              * the native one. The base is fetched into /var/tmp/mc-base-<cpu>;
@@ -570,6 +621,14 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
                 fprintf(stderr, "minicontainer: ship: cannot copy the %s base\n", archs[ai]);
                 continue;
             }
+            /* whole container: empty the runtime/scratch dirs pl_skip leaves out */
+            for (int w = 0; whole && w < 6; w++) {
+                static const char *const rt[] = { "proc", "dev", "sys", "run", "tmp", ".oldroot" };
+                char p[PATH_MAX];
+                if (fmt_path(p, sizeof p, "%s/%s", aroot, rt[w]) != 0 || access(p, F_OK) != 0) continue;
+                char *const fd[] = { "find", p, "-mindepth", "1", "-delete", NULL };
+                run_wait(fd);
+            }
         }
         {
             char srcargv[PATH_MAX], srccmd[PATH_MAX];
@@ -588,6 +647,12 @@ int do_ship_container(const char *id, const char *out, const char *archlist) {
                 fmt_path(srcenv, sizeof srcenv, "%s/images/%s/env", img_base(), osn);
             }
             if (access(srcenv, R_OK) == 0) ship_cp(srcenv, aenv);
+            if (image_ref[0]) {
+                char aref[PATH_MAX];
+                fmt_path(aref, sizeof aref, "%s/image-ref", adir);
+                FILE *rf = fopen(aref, "w");
+                if (rf) { fprintf(rf, "%s\n", image_ref); fclose(rf); }
+            }
             if (has_pkg) {
                 char apkg[PATH_MAX], adf[PATH_MAX];
                 fmt_path(apkg, sizeof apkg, "%s/packages", adir);
@@ -837,7 +902,7 @@ int do_ship_unpack(const char *bundle) {
         if (!m.base[0] || img_rootfs(m.base, base, sizeof base) != 0 || access(base, F_OK) != 0) {
             printf("unpack: this bundle needs the base image '%s' for %s; fetching it once\n",
                    m.base, MC_ARCH);
-            char *const pv[] = { (char *)"/usr/local/bin/minicontainer", (char *)"pull",
+            char *const pv[] = { (char *)"/proc/self/exe", (char *)"pull",
                                  (char *)m.base, NULL };
             if (run_wait(pv) != 0 || img_rootfs(m.base, base, sizeof base) != 0 ||
                 access(base, F_OK) != 0) {
@@ -1039,6 +1104,9 @@ int do_ship_unpack(const char *bundle) {
         char srcenv[PATH_MAX], dstenv[PATH_MAX];      /* applied on start (ns.c) */
         fmt_path(srcenv, sizeof srcenv, "%s/env", cdir);
         fmt_path(dstenv, sizeof dstenv, "%s/env", dststate);
+        if (access(srcenv, R_OK) == 0) ship_cp(srcenv, dstenv);
+        fmt_path(srcenv, sizeof srcenv, "%s/image-ref", cdir);   /* see do_ship_container */
+        fmt_path(dstenv, sizeof dstenv, "%s/image-ref", dststate);
         if (access(srcenv, R_OK) == 0) ship_cp(srcenv, dstenv);
         char srcpkg[PATH_MAX], dstpkg[PATH_MAX], srcdf[PATH_MAX], dstdf[PATH_MAX];
         fmt_path(srcpkg, sizeof srcpkg, "%s/packages", cdir);

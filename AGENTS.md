@@ -17,7 +17,7 @@
 - **Kiến trúc Slim-First:** lấy nền tối giản `toi-gian` + giữ trọn UX/`ship`/`shipwheel`/`mac/`/`TEST_HEAVY/`
   của `herychu` + khôi phục có chọn lọc:
   - `catalog/` v2 (`apps.json` 16 image theo 5 nhóm + gợi ý `--ram`, lọc nhóm trong `menu.c`, chọn starter image trong `setup`/`wizard`)
-  - `--seccomp=strict` (`generate_seccomp.py` + 5 file `seccomp_strict_*.c` đã vá `arch_prctl`)
+  - `--seccomp=strict` (danh sách tên syscall trong `seccomp.c`, dùng chung bảng tên với `--seccomp-profile`; một file cho mọi CPU)
   - `docker run` facade (`docker.c` + `smoke-docker.sh`)
 - **Đã bỏ (in `not part of this build`, exit 1):** `sdk`, `init`, `oci-run`, `service`, `metrics`/journald,
   `watchdog` CLI (`--disk`/`--health-cmd` của `run` vẫn còn), `export`/`import`, `load`/`save`, minisign (`--sig`/`--verify`).
@@ -25,7 +25,7 @@
 ## 3. Cây làm việc
 
 ```
-build/src/*.c        32 file .c (27 non-strict + 5 seccomp_strict_*.c), 5 .h
+build/src/*.c        27 file .c, 5 .h (seccomp strict nằm trong seccomp.c, không còn file sinh tự động)
 build/Makefile       make / make check / make tools / make deploy BOX=... SSHPASS_FILE=... / make clean
 build/test.sh        full integration matrix (cần root + cgroup v2 + /opt/rootfs)
 build/local-test.sh  chạy test.sh trên host Linux thường (cần root + /bin/busybox)
