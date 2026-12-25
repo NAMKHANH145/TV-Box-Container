@@ -45,6 +45,20 @@ mục ext4 project quota.
     \end{tabularx}
 \end{table}
 
+\begin{note}[Hiểu nhanh ba điểm nghẽn phần cứng của TV Box]
+\begin{itemize}[leftmargin=1.1cm, nosep]
+    \item \textbf{Không có swap (0 byte):} Khi RAM đầy, máy không có ``vùng chứa tràn'' trên ổ đĩa như
+          máy tính thường. Nhân Linux buộc phải gọi OOM-killer dừng ngay tiến trình ngốn bộ nhớ, nên dịch vụ
+          nền thường trực cỡ hàng trăm MB là rất tốn kém.
+    \item \textbf{Chỉ bật cgroup v2:} Tương tự việc toà nhà chỉ lắp một loại công tơ điện thế hệ mới, công
+          cụ phải làm việc trực tiếp theo chuẩn \texttt{/sys/fs/cgroup} của v2 chứ không dùng được cách cấu
+          hình phân tách cũ của v1.
+    \item \textbf{Thiếu ext4 project quota:} Nhân không tự chặn dung lượng theo từng thư mục như hạn mức ổ
+          cứng đám mây, nên công cụ phải tự quét dung lượng rootfs định kỳ ở không gian người dùng kết hợp
+          chế độ gắn chỉ đọc để bảo vệ chip nhớ eMMC.
+\end{itemize}
+\end{note}
+
 \section{Chi phí của Docker trên thiết bị}
 
 Để có mốc đối chiếu thực tế, nhóm cài đặt Docker trên chính chiếc TV Box này và đo mức sử dụng tài nguyên
