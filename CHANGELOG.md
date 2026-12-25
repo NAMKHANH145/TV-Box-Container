@@ -3,6 +3,27 @@
 All measured numbers refer to the environment recorded in
 [progress/VERIFICATION_LOG.md](progress/VERIFICATION_LOG.md). Hardware-only claims are marked.
 
+## Unreleased — gọn code & ship tiếp từ máy nhận (`ship-on-dinh-V2`, 2026-12-25)
+
+### Fixed
+- **Ship tiếp một container đã nhận (PC ↔ TV Box ↔ Mac):** máy nhận không có image nền trong kho giờ vẫn
+  ship tiếp được: cùng CPU sẽ đóng nguyên container offline (dọn sạch `/proc`, `/dev`, `/sys`, `/run`,
+  `/tmp`, `.oldroot`); khác CPU sẽ tự tải image nền một lần bằng `/proc/self/exe` dựa trên tệp `image-ref`
+  đi kèm trong gói; nếu mất mạng thì vẫn đóng bản cho CPU của máy và giải thích rõ lý do bỏ CPU kia.
+- **Chọn CPU khi Ship tự đánh dấu và đứng sẵn ở CPU của máy đang chạy** (`<- this machine`) thay vì luôn
+  mặc định `x86_64` trên TV Box / Mac (`aarch64`). `smoke-ui.sh` lấy CPU từ `minicontainer --version`.
+- **`rm` / `gc` không còn để lại "container ma":** gom danh sách tệp cần xoá vào `state_unlink_all()`
+  (bổ sung `image-ref`, `packages`, `Dockerfile`).
+- `ship --unpack` gọi `pull` bằng `/proc/self/exe` thay vì đường dẫn cố định `/usr/local/bin/minicontainer`.
+
+### Changed (gọn code ~20%, giữ nguyên chức năng)
+- **Seccomp `strict` và mặc định dùng chung một bảng tên syscall `sc_names[]` trong `seccomp.c`:** bỏ
+  5 tệp sinh tự động `seccomp_strict_*.c` (5 × 737 dòng) và `build/generate_seccomp.py` (272 dòng); giữ
+  nguyên 100% tập 234 syscall strict trên cả 5 CPU (`x86_64`, `aarch64`, `armv7l`, `riscv64`, `i386`),
+  đồng thời bổ sung 18 tên syscall vào `sc_names[]` cho `--seccomp-profile`.
+- Bỏ 4 hàm không dùng (`cgroup_v2_set_limit`, `mc_manifest_has`, `manifest_find`, `namespace_setup_ro`);
+  `build/src` giảm từ 19.181 xuống ~15.535 dòng (−19 %, tính cả `generate_seccomp.py` −20 %).
+
 ## 2.5.0 — 2026-12-20 (ổn định demo/PTY, workspace `/app`, cài gói TUI & `ship` đa CPU)
 
 ### Added

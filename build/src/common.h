@@ -185,7 +185,6 @@ void userns_map(pid_t child, const struct cfg *c);
 
 /* cgroup v2 API */
 int cgroup_v2_create(const struct cgroup_v2_cfg *cfg, char *cgdir, size_t cgdir_len);
-int cgroup_v2_set_limit(const char *cgdir, const char *controller, const char *value);
 int cgroup_v2_attach(const char *cgdir, pid_t pid);
 void cgroup_v2_kill(const char *cgdir);
 void cgroup_v2_cleanup(const struct cgroup_v2_cfg *cfg, const char *cgdir);
@@ -243,7 +242,6 @@ int do_ship_inspect(const char *bundle);
 struct mc_manifest;
 int mc_manifest_build(const char *rootfs, struct mc_manifest **out);
 void mc_manifest_free(struct mc_manifest *m);
-int mc_manifest_has(const struct mc_manifest *m, const char *path);
 int mc_base_for_arch(const char *ref, const char *arch, char *rootfs, size_t n);
 int mc_manifest_save(const struct mc_manifest *m, const char *path);
 int mc_manifest_load(const char *path, struct mc_manifest **out);
@@ -316,7 +314,6 @@ int bridge_cfg_read(int fd, struct bridge_cfg *bc);
 /* namespace_setup functions */
 void namespace_setup_rootfs(const char *rootfs, int read_only, const char *hostname);
 void namespace_setup_dev(const char *rootfs);
-void namespace_setup_ro(const char *rootfs);
 void namespace_chroot(const char *rootfs);
 void namespace_mount_proc(void);
 void namespace_apply_mounts(struct cfg *c);

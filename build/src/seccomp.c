@@ -20,91 +20,6 @@
 #error "minicontainer: unsupported architecture for seccomp filter"
 #endif
 
-#define DENY(nr) \
-	BPF_JUMP(BPF_JMP+BPF_JEQ+BPF_K, nr, 0, 1), \
-	BPF_STMT(BPF_RET+BPF_K, SECCOMP_RET_ERRNO | EPERM)
-
-#define ALLOW(nr) \
-	BPF_JUMP(BPF_JMP+BPF_JEQ+BPF_K, nr, 0, 1), \
-	BPF_STMT(BPF_RET+BPF_K, SECCOMP_RET_ALLOW)
-
-void install_filter(void) {
-	struct sock_filter f[] = {
-		BPF_STMT(BPF_LD+BPF_W+BPF_ABS, offsetof(struct seccomp_data, arch)),
-		BPF_JUMP(BPF_JMP+BPF_JEQ+BPF_K, MC_AUDIT_ARCH, 1, 0),
-		BPF_STMT(BPF_RET+BPF_K, SECCOMP_RET_KILL_PROCESS),
-		BPF_STMT(BPF_LD+BPF_W+BPF_ABS, offsetof(struct seccomp_data, nr)),
-#ifdef __NR_mount
-		DENY(__NR_mount),
-#endif
-#ifdef __NR_umount2
-		DENY(__NR_umount2),
-#endif
-#ifdef __NR_pivot_root
-		DENY(__NR_pivot_root),
-#endif
-#ifdef __NR_reboot
-		DENY(__NR_reboot),
-#endif
-#ifdef __NR_kexec_load
-		DENY(__NR_kexec_load),
-#endif
-#ifdef __NR_kexec_file_load
-		DENY(__NR_kexec_file_load),
-#endif
-#ifdef __NR_init_module
-		DENY(__NR_init_module),
-#endif
-#ifdef __NR_finit_module
-		DENY(__NR_finit_module),
-#endif
-#ifdef __NR_delete_module
-		DENY(__NR_delete_module),
-#endif
-#ifdef __NR_ptrace
-		DENY(__NR_ptrace),
-#endif
-#ifdef __NR_clock_settime
-		DENY(__NR_clock_settime),
-#endif
-#ifdef __NR_clock_adjtime
-		DENY(__NR_clock_adjtime),
-#endif
-#ifdef __NR_settimeofday
-		DENY(__NR_settimeofday),
-#endif
-#ifdef __NR_bpf
-		DENY(__NR_bpf),
-#endif
-#ifdef __NR_perf_event_open
-		DENY(__NR_perf_event_open),
-#endif
-#ifdef __NR_fanotify_init
-		DENY(__NR_fanotify_init),
-#endif
-#ifdef __NR_name_to_handle_at
-		DENY(__NR_name_to_handle_at),
-#endif
-#ifdef __NR_open_by_handle_at
-		DENY(__NR_open_by_handle_at),
-#endif
-#ifdef __NR_keyctl
-		DENY(__NR_keyctl),
-#endif
-#ifdef __NR_add_key
-		DENY(__NR_add_key),
-#endif
-#ifdef __NR_request_key
-		DENY(__NR_request_key),
-#endif
-		BPF_STMT(BPF_RET+BPF_K, SECCOMP_RET_ALLOW),
-	};
-	struct sock_fprog p = { .len = sizeof f / sizeof f[0], .filter = f };
-	/* NO_NEW_PRIVS: dieu kien cai filter + tiem suid-binary leo thang */
-	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) die("no_new_privs");
-	if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &p)) die("seccomp");
-}
-
 /* ---- P3.6: OCI/Docker seccomp profile JSON -> BPF ----
  *
  * Supported: defaultAction, syscalls[].names, syscalls[].action. Argument
@@ -1008,6 +923,60 @@ static const struct sc_name sc_names[] = {
 #ifdef __NR_delete_module
     SN(delete_module),
 #endif
+#ifdef __NR_clock_getcpuclockid
+    SN(clock_getcpuclockid),
+#endif
+#ifdef __NR_fchmodat2
+    SN(fchmodat2),
+#endif
+#ifdef __NR_kcmp
+    SN(kcmp),
+#endif
+#ifdef __NR_landlock_add_rule
+    SN(landlock_add_rule),
+#endif
+#ifdef __NR_landlock_create_ruleset
+    SN(landlock_create_ruleset),
+#endif
+#ifdef __NR_landlock_restrict_self
+    SN(landlock_restrict_self),
+#endif
+#ifdef __NR_llseek
+    SN(llseek),
+#endif
+#ifdef __NR_pkey_alloc
+    SN(pkey_alloc),
+#endif
+#ifdef __NR_pkey_free
+    SN(pkey_free),
+#endif
+#ifdef __NR_pkey_mprotect
+    SN(pkey_mprotect),
+#endif
+#ifdef __NR_process_mrelease
+    SN(process_mrelease),
+#endif
+#ifdef __NR_quotactl
+    SN(quotactl),
+#endif
+#ifdef __NR_quotactl_fd
+    SN(quotactl_fd),
+#endif
+#ifdef __NR_umask
+    SN(umask),
+#endif
+#ifdef __NR_userfaultfd
+    SN(userfaultfd),
+#endif
+#ifdef __NR_kexec_load
+    SN(kexec_load),
+#endif
+#ifdef __NR_kexec_file_load
+    SN(kexec_file_load),
+#endif
+#ifdef __NR_fanotify_init
+    SN(fanotify_init),
+#endif
 };
 
 static int sc_nr(const char *name) {
@@ -1092,22 +1061,81 @@ int seccomp_install_profile(const char *path) {
     return rc;
 }
 
-/* Strict allow-list filter — generated at build time by generate_seccomp.py.
- * The macro makes the included file emit the definition; compiled standalone
- * (e.g. CI compiling the whole src directory) it emits nothing, avoiding a
- * duplicate symbol. */
-#define MC_SECCOMP_STRICT_INCLUDED 1
-#if defined(__aarch64__)
-#include "seccomp_strict_aarch64.c"
-#elif defined(__x86_64__)
-#include "seccomp_strict_x86_64.c"
-#elif defined(__arm__)
-#include "seccomp_strict_arm.c"
-#elif defined(__riscv) && defined(__riscv_xlen) && __riscv_xlen == 64
-#include "seccomp_strict_riscv64.c"
-#elif defined(__i386__)
-#include "seccomp_strict_i386.c"
-#else
-#error "minicontainer: unsupported architecture for strict seccomp filter"
-#endif
+/* ---- built-in filters: default deny-list and strict allow-list ----
+ * Both are lists of syscall names resolved through sc_names[] above, so one
+ * table serves every CPU: a name this CPU does not have is simply left out
+ * (what the old per-CPU generated files did with #ifdef). */
+static const char *const deny_list[] = {
+    "mount", "umount2", "pivot_root", "reboot", "kexec_load", "kexec_file_load", "init_module",
+    "finit_module", "delete_module", "ptrace", "clock_settime", "clock_adjtime",
+    "settimeofday", "bpf", "perf_event_open", "fanotify_init", "name_to_handle_at",
+    "open_by_handle_at", "keyctl", "add_key", "request_key",
+};
 
+/* strict: everything else gets EPERM. Blocked by omission: mount, reboot,
+ * ptrace, bpf, kexec, init_module, open_by_handle_at, sethostname, ... */
+static const char *const strict_list[] = {
+    "accept", "accept4", "access", "alarm", "arch_prctl", "bind", "brk", "capget", "capset",
+    "chdir", "chmod", "chown", "clock_adjtime", "clock_getcpuclockid", "clock_getres",
+    "clock_gettime", "clock_nanosleep", "clone", "clone3", "close", "close_range", "connect",
+    "copy_file_range", "dup", "dup2", "dup3", "epoll_create1", "epoll_ctl", "epoll_pwait",
+    "epoll_pwait2", "epoll_wait", "eventfd", "eventfd2", "execve", "execveat", "exit",
+    "exit_group", "faccessat", "faccessat2", "fallocate", "fchdir", "fchmod", "fchmodat",
+    "fchmodat2", "fchown", "fchownat", "fcntl", "fdatasync", "fgetxattr", "flistxattr",
+    "flock", "fork", "fremovexattr", "fsetxattr", "fstat", "fstatfs", "fsync", "ftruncate",
+    "futex", "futimesat", "get_robust_list", "getcwd", "getdents", "getdents64", "getegid",
+    "geteuid", "getgid", "getitimer", "getpeername", "getpgid", "getpid", "getppid",
+    "getpriority", "getrandom", "getresgid", "getresuid", "getrlimit", "getrusage", "getsid",
+    "getsockname", "getsockopt", "gettid", "gettimeofday", "getuid", "getxattr",
+    "inotify_add_watch", "inotify_init", "inotify_init1", "inotify_rm_watch", "ioctl", "kcmp",
+    "kill", "landlock_add_rule", "landlock_create_ruleset", "landlock_restrict_self", "lchown",
+    "lgetxattr", "link", "linkat", "listen", "listxattr", "llistxattr", "llseek",
+    "lremovexattr", "lseek", "lsetxattr", "lstat", "madvise", "membarrier", "memfd_create",
+    "mkdir", "mkdirat", "mknod", "mknodat", "mmap", "mprotect", "mremap", "msync", "munmap",
+    "nanosleep", "newfstatat", "open", "openat", "personality", "pipe", "pipe2", "pkey_alloc",
+    "pkey_free", "pkey_mprotect", "poll", "ppoll", "prctl", "pread64", "preadv2", "prlimit64",
+    "process_madvise", "process_mrelease", "pselect6", "pwrite64", "pwritev2", "quotactl",
+    "quotactl_fd", "read", "readlink", "readlinkat", "readv", "recvfrom", "recvmsg",
+    "removexattr", "rename", "renameat", "renameat2", "restart_syscall", "rmdir", "rseq",
+    "rt_sigaction", "rt_sigpending", "rt_sigprocmask", "rt_sigqueueinfo", "rt_sigreturn",
+    "rt_sigsuspend", "rt_sigtimedwait", "sched_get_priority_max", "sched_get_priority_min",
+    "sched_getaffinity", "sched_getparam", "sched_getscheduler", "sched_rr_get_interval",
+    "sched_setaffinity", "sched_setparam", "sched_setscheduler", "sched_yield", "select",
+    "sendfile", "sendmsg", "sendto", "set_robust_list", "set_tid_address", "setgid",
+    "setitimer", "setns", "setpgid", "setpriority", "setregid", "setresgid", "setresuid",
+    "setreuid", "setrlimit", "setsid", "setsockopt", "setuid", "setxattr", "shutdown",
+    "sigaltstack", "signalfd", "signalfd4", "socket", "socketpair", "splice", "stat", "statfs",
+    "statx", "symlink", "symlinkat", "sync", "sysinfo", "tee", "tgkill", "timer_create",
+    "timer_delete", "timer_getoverrun", "timer_gettime", "timer_settime", "timerfd_create",
+    "timerfd_gettime", "timerfd_settime", "times", "tkill", "truncate", "umask", "uname",
+    "unlink", "unlinkat", "unshare", "userfaultfd", "utime", "utimensat", "utimes", "vfork",
+    "vmsplice", "wait4", "waitid", "write", "writev",
+};
+
+static void install_names(const char *const *names, size_t n, uint32_t hit, uint32_t miss) {
+    struct sock_filter f[2 * 256 + 5];
+    size_t k = 0;
+    f[k++] = (struct sock_filter)BPF_STMT(BPF_LD + BPF_W + BPF_ABS, offsetof(struct seccomp_data, arch));
+    f[k++] = (struct sock_filter)BPF_JUMP(BPF_JMP + BPF_JEQ + BPF_K, MC_AUDIT_ARCH, 1, 0);
+    f[k++] = (struct sock_filter)BPF_STMT(BPF_RET + BPF_K, SECCOMP_RET_KILL_PROCESS);
+    f[k++] = (struct sock_filter)BPF_STMT(BPF_LD + BPF_W + BPF_ABS, offsetof(struct seccomp_data, nr));
+    for (size_t i = 0; i < n && k + 3 <= sizeof f / sizeof f[0]; i++) {
+        int nr = sc_nr(names[i]);
+        if (nr < 0) continue;
+        f[k++] = (struct sock_filter)BPF_JUMP(BPF_JMP + BPF_JEQ + BPF_K, (uint32_t)nr, 0, 1);
+        f[k++] = (struct sock_filter)BPF_STMT(BPF_RET + BPF_K, hit);
+    }
+    f[k++] = (struct sock_filter)BPF_STMT(BPF_RET + BPF_K, miss);
+    struct sock_fprog p = { .len = (unsigned short)k, .filter = f };
+    /* NO_NEW_PRIVS: required to install a filter, and stops suid escalation */
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) die("no_new_privs");
+    if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &p)) die("seccomp");
+}
+
+void install_filter(void) {
+    install_names(deny_list, sizeof deny_list / sizeof deny_list[0], SC_EPERM, SECCOMP_RET_ALLOW);
+}
+
+void install_filter_strict(void) {
+    install_names(strict_list, sizeof strict_list / sizeof strict_list[0], SECCOMP_RET_ALLOW, SC_EPERM);
+}

@@ -188,18 +188,6 @@ void mc_manifest_free(struct mc_manifest *m) {
     free(m);
 }
 
-static const struct mc_file_ent *manifest_find(const struct mc_manifest *m, const char *path) {
-    size_t lo = 0, hi = m->n;
-    while (lo < hi) {
-        size_t mid = lo + (hi - lo) / 2;
-        int c = strcmp(path, m->v[mid].path);
-        if (c == 0) return &m->v[mid];
-        if (c < 0) hi = mid;
-        else lo = mid + 1;
-    }
-    return NULL;
-}
-
 /* Persist a manifest next to an image, so a later pack can tell what the
  * container added without needing the pristine image again. Text, one entry a
  * line: <type> <hash-hex> <mode> <uid> <gid> <size> <path> */
@@ -270,10 +258,6 @@ int mc_manifest_load(const char *path, struct mc_manifest **out) {
     fclose(f);
     *out = m;
     return 0;
-}
-
-int mc_manifest_has(const struct mc_manifest *m, const char *path) {
-    return manifest_find(m, path) != NULL;
 }
 
 static int ent_same(const struct mc_file_ent *a, const struct mc_file_ent *b) {

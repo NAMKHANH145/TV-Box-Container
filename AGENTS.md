@@ -15,20 +15,20 @@
 ## 2. Trạng thái v2.5.0 (2026-12-20)
 
 - **Nền Slim-First (`v2.4.0`):** lõi `toi-gian` + UX/`ship`/`shipwheel`/`mac/`/`TEST_HEAVY/` +
-  khôi phục có chọn lọc `catalog/` v2 (16 image, 5 nhóm), `--seccomp=strict`, `docker run` facade.
-- **Cập nhật `v2.5.0`:**
+  khôi phục có chọn lọc `catalog/` v2 (16 image, 5 nhóm), `--seccomp=strict` (dùng chung bảng tên syscall `sc_names[]` trong `seccomp.c` cho mọi CPU, bỏ 5 file sinh tự động & `generate_seccomp.py`), `docker run` facade.
+- **Cập nhật `v2.5.0` & `ship-on-dinh-V2`:**
   - Báo lỗi rõ `needs root` (kèm lệnh `sudo`), kiểm tra quyền `o+x` trên đường dẫn rootfs, `umask(022)`, bỏ `Quick Run` khỏi menu.
   - Tự tạo workspace `/app` (`0755`, `65534:65534`) khi không bật `--read-only`; `shell` tự `cd /app`.
   - Gộp 1 lần nhấn Enter trong `Doctor -> Run all checks`.
   - Thêm mục `Install packages (apk / apt)` trong menu container (ghi `packages` + `Dockerfile`).
-  - Nâng cấp `ship` đa CPU & ổn định PTY (`fix/ship-on-dinh`): container chạy nền gọi `setsid()` độc lập với terminal, tắt subreaper trong menu + `pid_running()`, sửa hiển thị/điều hướng TUI, `stdout` line-buffered, `Ctrl-C` chỉ huỷ pack, `sudo` lưu vào `~/ship/` của user, kiểm tra tên tệp `ship` chặt chẽ, tái dùng base offline, `rm` container giải nén chưa `start`, bỏ qua `SIGPIPE`, lọc đệ quy `apk info -q -R`, giữ DB gói đích sạch (`lib/apk/db/`, `etc/apk/world`, `var/lib/dpkg/`), tự cài lại gói native khi `ship --unpack`.
+  - Nâng cấp `ship` đa CPU & ổn định PTY (`fix/ship-on-dinh` + `ship-on-dinh-V2`): container chạy nền gọi `setsid()` độc lập với terminal, tắt subreaper trong menu + `pid_running()`, sửa hiển thị/điều hướng TUI, `stdout` line-buffered, `Ctrl-C` chỉ huỷ pack, `sudo` lưu vào `~/ship/` của user, kiểm tra tên tệp `ship` chặt chẽ, chọn sẵn CPU của máy hiện tại (`<- this machine`), tái dùng base offline, gói mang theo `image-ref` để máy nhận (không có image nền) vẫn ship tiếp offline cùng CPU hoặc tự tải base bằng `/proc/self/exe` khi ship sang CPU khác, `rm`/`gc` dùng chung `state_unlink_all()` (kèm `image-ref`, `packages`, `Dockerfile`) xoá sạch không để "container ma", bỏ qua `SIGPIPE`, lọc đệ quy `apk info -q -R`, giữ DB gói đích sạch, tự cài lại gói native khi `ship --unpack`.
 - **Đã bỏ (in `not part of this build`, exit 1):** `sdk`, `init`, `oci-run`, `service`, `metrics`/journald,
   `watchdog` CLI (`--disk`/`--health-cmd` của `run` vẫn còn), `export`/`import`, `load`/`save`, minisign (`--sig`/`--verify`).
 
 ## 3. Cây làm việc
 
 ```
-build/src/*.c        32 file .c (27 non-strict + 5 seccomp_strict_*.c), 5 .h
+build/src/*.c        27 file .c, 5 .h (seccomp strict nằm trong seccomp.c, không còn file sinh tự động)
 build/Makefile       make / make check / make tools / make deploy BOX=... SSHPASS_FILE=... / make clean
 build/test.sh        full integration matrix (cần root + cgroup v2 + /opt/rootfs)
 build/local-test.sh  chạy test.sh trên host Linux thường (cần root + /bin/busybox)

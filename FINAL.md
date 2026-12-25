@@ -5,7 +5,7 @@ Tài liệu tóm tắt kiến trúc hiện tại theo đúng mã nguồn trong `
 ## 1. Tổng quan
 
 - **Zero-daemon:** không có dịch vụ nền thường trực. Khi rảnh: `0` tiến trình, `0 MB` RAM.
-- **Một tệp thực thi tĩnh:** 32 tệp `.c` (27 lõi + 5 bảng `seccomp_strict_*.c`) và 5 tệp `.h` (~18.9K dòng), biên dịch chéo bằng `musl` dưới ngưỡng CI `368,640 B` (`360 KiB`).
+- **Một tệp thực thi tĩnh:** 27 tệp `.c` và 5 tệp `.h` (~15.5K dòng; bảng seccomp `strict` tích hợp chung trong `seccomp.c`), biên dịch chéo bằng `musl` dưới ngưỡng CI `368,640 B` (`360 KiB`).
 - **Gọi thẳng nhân Linux:** `clone()`, `setns()`, `chroot()`, `mount()`, `mount_setattr()`, ghi `cgroupfs`, `prctl()`/`seccomp()`, `execvp()`.
 - **Công cụ ngoài được gọi qua `PATH` bằng mảng `argv` cố định** (không qua shell): `tar`, `curl`, `ip`, `iptables`, `sha256sum`...
 
@@ -27,7 +27,7 @@ Nhân Linux      : clone · setns · mount · chroot · cgroupfs · prctl · sec
 |---|---|---|
 | Lối vào & UX | `main.c`, `cli.c`, `menu.c`, `wizard.c`, `preflight.c`, `docker.c` | Phân luồng lệnh, `PR_SET_CHILD_SUBREAPER`, `umask(022)`, kiểm tra quyền `root`, parse cờ, TUI ANSI/termios (kể cả cài gói `apk`/`apt`), wizard 7 bước, `check`, lớp dịch `docker run` |
 | Thực thi lõi | `run.c`, `ns.c`, `namespace_setup.c`, `exec.c`, `state.c`, `log.c`, `common.c` | Supervisor cha, đồng bộ 2 ống `ready`/`go`, tạo workspace `/app` (`65534:65534`), cô lập 5–6 namespace, `shell`/`enter`/`exec` (tự `cd /app`), lưu trạng thái `/run/minicontainer/<id>`, log JSON |
-| Tài nguyên & bảo mật | `cgroup_v2.c`, `disk.c`, `seccomp.c`, `seccomp_strict_*.c` | Ghi `memory.max`, `cpu.max`, `pids.max`, `io.max`, `cgroup.kill`; giám sát dung lượng thư mục (`--disk`); bộ lọc Seccomp mặc định (deny 21 syscall), JSON và `strict` allow-list theo 5 arch |
+| Tài nguyên & bảo mật | `cgroup_v2.c`, `disk.c`, `seccomp.c` | Ghi `memory.max`, `cpu.max`, `pids.max`, `io.max`, `cgroup.kill`; giám sát dung lượng thư mục (`--disk`); bộ lọc Seccomp mặc định (deny 21 syscall), JSON và `strict` allow-list dùng chung 1 bảng tên syscall cho cả 5 arch |
 | Mạng | `bridge.c` | Mạng `isolated` (bật `lo`) và `bridge` (`mcbr0` `10.88.0.1/16`, `veth`, DNAT `PREROUTING`/`OUTPUT`, `route_localnet`, MASQUERADE, `/etc/hosts`) |
 | Image & build | `img.c`, `pull.c`, `registry.c`, `layer.c`, `build.c`, `delta.c`, `multiarch.c` | Kho image `/var/lib/minicontainer/images`, tải OCI HTTPS + kiểm tra SHA-256 + tiếp nối tải (`curl -C -`), giải nén an toàn, build từ `Dockerfile`, giữ `manifest` để diff |
 | Chuyển máy đa CPU | `ship.c`, `shipwheel.c` | Đóng gói container theo 1 hoặc nhiều CPU (`x86_64`, `aarch64`, `armv7l`, `riscv64`), lọc ELF đa CPU, đi đệ quy `apk info -q -R`, giữ DB gói đích sạch, tái cài gói native khi `unpack`, tải wheel Python đúng libc/CPU đích |

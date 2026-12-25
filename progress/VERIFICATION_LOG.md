@@ -139,3 +139,45 @@ Kiểm tra `.so` trong variant `aarch64`: `01_sklearn` **198/198** `aarch64`, `0
 - **WSL `x86_64` (`6ab3934` / `b2bd92a`):** `smoke-docker.sh` **23/0**, `smoke-ui.sh` **36/0/0** (non-root **35/0/1**), `local-test.sh` **168 PASS / 0 FAIL / 3 SKIP**; 0 warning trên cả 3 CPU (`x86_64`, `aarch64`, `armv7l`).
 - **Laptop `x86_64` (`v2.5.0` sau hợp nhất `b2bd92a`, `6.8.0-124-generic`):** `smoke-docker.sh` **23/0**, `smoke-ui.sh` **35/0/1** (non-root), kiểm thử PTY thật dưới `sudo` **15/15 PASS** (container sống sau khi đóng PTY & thoát menu, từ chối tên `x86_64 + aarch64` và hỏi lại, lưu vào `~/ship/` thuộc `uid=1000`, `rm` container giải nén chưa `start`, `stop` `0.10 s`).
 
+### 2026-12-20 — Mac thật (Apple Silicon, Lima 2.3.1, máy ảo Ubuntu aarch64, kernel 7.0.0-48)
+
+- `minicontainer-mac setup` / `update` từ `b2bd92a`: `check` đủ 11 mục `ok`, `arch aarch64`, cgroup v2 đủ controller.
+- Trong máy ảo (bản build từ repo chép sang `/tmp/tvb`): `smoke-docker` **23/0**; `local-test.sh`
+  **PASS=168 FAIL=0 SKIP=3** (TONG 171, giống WSL); `smoke-ui` **34/2**: `ship cancel` và `ship sudo home` -
+  menu chọn sẵn x86_64, trên aarch64 thật phải tải base x86_64 từ Docker Hub nên bài test hết giờ (file vẫn
+  tạo đúng chủ 4242). Dưới qemu-user bài đó qua vì `uname -m` báo CPU máy chủ.
+- Sửa: chọn sẵn CPU của máy (`<- this machine`), test dùng `--version`. Sau sửa (sandbox): x86_64 36/0/0,
+  aarch64 và armv7l (qemu) 36/0/0, uid 65534 35/0/1; 0 warning. Chưa chạy lại trên Mac.
+
+
+### 2026-12-24 — gọn code + ship tiếp từ máy nhận (sandbox x86_64; aarch64/armv7l qua qemu-user)
+
+- **Kích thước:** `build/src` 19 181 → 15 535 dòng (−19 %); bỏ thêm `generate_seccomp.py` (272 dòng).
+- **seccomp:** filter mới so với filter cũ (bắt `prctl`, liệt kê từng lệnh BPF) trên x86_64, aarch64, armv7l,
+  riscv64, i386: default và strict cùng tập syscall, cùng hành động, cùng độ dài (vd x86_64 strict 469 lệnh,
+  default 47). `local-test`: `seccomp strict: allows echo` / `blocks mount` PASS như bản cũ.
+- **Build:** 0 warning với cờ của Makefile trên x86_64; 0 warning cross (zig cc) cho aarch64, armv7l, riscv64, i386.
+  `-Wextra`: 36 cảnh báo `-Wformat-truncation`, đúng bằng bản `a4e6878` (không có cảnh báo mới).
+- **smoke-docker / smoke-ui:** x86_64, aarch64, armv7l đều **23/0** và **36/0/0**.
+- **Ma trận ship** (Mac aarch64 → PC x86_64 → Mac, TV Box armv7l): **25/25**.
+- **demo03** (PC → Mac → TV Box → Mac, TV Box → PC; máy nhận không có image nền): **17/17**. Bản `a4e6878` dừng
+  ở bước Mac/TV Box ship tiếp (`has no base image in the store here`), đúng như log demo03.
+- **local-test (bản thử sandbox):** `PASS=127 FAIL=29 SKIP=15`; bản `a4e6878` cùng máy, cùng lúc:
+  `PASS=126 FAIL=30 SKIP=15`. Danh sách FAIL giống hệt (cgroup giả của sandbox), trừ bài mới
+  `ship: a received container ... ships on, offline` (FAIL ở bản cũ, PASS ở bản mới). Bản thử bỏ vòng chờ
+  của `gc` cho cả hai bản, vì cgroup giả ở đây không xoá được và mỗi lượt `gc` mất khoảng 8 phút.
+- **Chưa kiểm:** Lima thật trên Mac, TV Box thật, mạng thật tới Docker Hub (sandbox chặn).
+
+### 2026-12-25 — Kiểm chứng phần cứng thật nhánh `ship-on-dinh-V2` (Laptop `x86_64` ↔ `<DEV1>` TV Box S905W `aarch64`)
+
+- **Kích thước CI `muslcc` (ngưỡng `368 640 B` = `360 KiB`):**
+  - `x86_64-linux-musl`: **309 160 B**
+  - `riscv64-linux-musl`: **321 720 B**
+  - `armv7l-linux-musleabihf`: **325 116 B**
+  - `aarch64-linux-musl`: **333 760 B** (dưới ngưỡng 34 880 B; Buildroot local `aarch64`: 362 368 B, 0 warning)
+- **Kiểm tra tập syscall `seccomp.c`:** khớp 100% **234/234** syscall `strict` và **21/21** `deny` so với 5 tệp sinh cũ trên cả 5 kiến trúc (`x86_64`, `aarch64`, `arm`, `riscv64`, `i386`).
+- **Laptop `x86_64` (`6.8.0-124-generic`):** `smoke-docker.sh` **23/0**, `smoke-ui.sh` (root) **36/0/0**, `local-test.sh` **168 PASS / 0 FAIL / 4 SKIP** (`T7 latency 15 ms`, `mount leak = 0`, bài `ship` tiếp offline từ máy nhận PASS).
+- **Khứ hồi TUI tương tác thật qua PTY (Laptop `x86_64` ↔ `<DEV1>` S905W `aarch64`, mạng thật tới Docker Hub):**
+  1. **Laptop TUI:** tạo `demo_v2` (`alpine-3.19`), vào `/app`, ghi `/app/laptop.txt`, cài `nano` qua TUI, thoát menu container vẫn `RUNNING`; từ chối tên `x86_64 + aarch64`, hiện `x86_64 <- this machine`, đóng gói `x86_64 + aarch64` vào `~/ship/demo_v2_lap.tar.gz` (`uid=1000`, kèm `image-ref`, `packages`, `Dockerfile`).
+  2. **`<DEV1>` TV Box TUI (kho image trống `0 images`):** `Ship -> Unpack` tự cài `nano 7.2` native `aarch64`; `Start` vào shell xác nhận `uname -m = aarch64`, đọc `/app/laptop.txt`, ghi `/app/tvbox.txt`; màn chọn CPU đánh dấu và chọn sẵn `2  aarch64 <- this machine`; bấm Enter đóng gói offline thành công (`packing the whole container for aarch64`); chọn `5  x86_64 + aarch64` từ kho trống tự tải `alpine:3.19` (`arm64` + `amd64`) qua `image-ref` và đóng đủ 2 biến thể (`x86_64` + `aarch64`) trong 29 giây.
+  3. **Laptop TUI (kho image trống `0 images`):** `Ship -> Unpack` gói từ TV Box tự cài `nano 7.2` native `x86_64`; `Start` xác nhận `uname -m = x86_64`, tồn tại đủ `/app/laptop.txt` + `/app/tvbox.txt` + `GNU nano 7.2`; `rm -f demo_v2` xoá sạch 12/12 tệp (kể cả `image-ref`, `packages`, `Dockerfile`), `0` container ma, `0` mount rò rỉ.

@@ -629,6 +629,22 @@ static void drop_shipped_rootfs(const char *id, const char *rootfs) {
 }
 
 /* rm <id>: xoa state (doi STOPPED truoc, tru khi -f), don cgroup con sot */
+/* Every file a container dir can hold (env, image-ref, packages and
+ * Dockerfile come with ship). rm and gc both use this list: a file missing
+ * from it kept the dir alive, and the container came back as an empty ghost. */
+static void state_unlink_all(const char *dir) {
+    static const char *const files[] = {
+        "pid", "cgdir", "cmd", "rootfs", "ip", "publish", "watchdog", "restart_pid",
+        "seccomp", "config", "argv", "env", "image-ref", "packages", "Dockerfile",
+        "disk_exceeded", "health_failed",
+    };
+    char f[PATH_MAX + 16];
+    for (size_t i = 0; i < sizeof files / sizeof files[0]; i++) {
+        snprintf(f, sizeof f, "%s/%s", dir, files[i]);
+        unlink(f);
+    }
+}
+
 int do_rm(const char *id, int force) {
     if (!valid_name(id)) { fprintf(stderr, "invalid container id\n"); return 1; }
     char dir[256], f[PATH_MAX + 16], buf[256];
@@ -714,20 +730,7 @@ int do_rm(const char *id, int force) {
     }
     if (wd > 1) kill(wd, SIGTERM);
 
-    snprintf(f, sizeof f, "%s/pid", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/cgdir", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/cmd", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/rootfs", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/ip", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/publish", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/watchdog", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/restart_pid", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/seccomp", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/config", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/argv", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/env", dir); unlink(f);     /* env that came with ship */
-    snprintf(f, sizeof f, "%s/disk_exceeded", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/health_failed", dir); unlink(f);
+    state_unlink_all(dir);
     drop_shipped_rootfs(id, rootfs);
     log_purge(dir);
     rmdir(dir);
@@ -772,20 +775,7 @@ static int gc_state(const char *name, int dry) {
     snprintf(f, sizeof f, "%s/restart_pid", dir);
     { char rb[BUF_SIZE_SMALL]; if (read_small(f, rb, sizeof rb) == 0) { int rp = atoi(rb); if (rp > 1) kill(rp, SIGTERM); } }
 
-    snprintf(f, sizeof f, "%s/pid", dir);           unlink(f);
-    snprintf(f, sizeof f, "%s/cgdir", dir);         unlink(f);
-    snprintf(f, sizeof f, "%s/cmd", dir);           unlink(f);
-    snprintf(f, sizeof f, "%s/rootfs", dir);        unlink(f);
-    snprintf(f, sizeof f, "%s/ip", dir);            unlink(f);
-    snprintf(f, sizeof f, "%s/publish", dir);       unlink(f);
-    snprintf(f, sizeof f, "%s/watchdog", dir);      unlink(f);
-    snprintf(f, sizeof f, "%s/restart_pid", dir);   unlink(f);
-    snprintf(f, sizeof f, "%s/seccomp", dir);       unlink(f);
-    snprintf(f, sizeof f, "%s/config", dir);        unlink(f);
-    snprintf(f, sizeof f, "%s/argv", dir);          unlink(f);
-    snprintf(f, sizeof f, "%s/env", dir);           unlink(f);
-    snprintf(f, sizeof f, "%s/disk_exceeded", dir); unlink(f);
-    snprintf(f, sizeof f, "%s/health_failed", dir); unlink(f);
+    state_unlink_all(dir);
     drop_shipped_rootfs(name, rootfs);
     log_purge(dir);
     rmdir(dir);

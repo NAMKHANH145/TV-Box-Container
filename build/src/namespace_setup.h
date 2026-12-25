@@ -10,10 +10,6 @@ void namespace_setup_rootfs(const char *rootfs, int read_only, const char *hostn
  * Must be called before chroot, after MS_PRIVATE on /. */
 void namespace_setup_dev(const char *rootfs);
 
-/* Setup read-only remount of rootfs (bind mount + tmpfs overlays for writable dirs).
- * Must be called before chroot. */
-void namespace_setup_ro(const char *rootfs);
-
 /* Perform chroot to rootfs and chdir to /. */
 void namespace_chroot(const char *rootfs);
 

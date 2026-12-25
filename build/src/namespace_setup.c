@@ -201,12 +201,6 @@ void namespace_setup_dev(const char *rootfs) {
     if (edevice) die("required device unavailable in container");
 }
 
-void namespace_setup_ro(const char *rootfs) {
-    /* This is a no-op at this level; the actual ro_setup was called in namespace_setup_rootfs.
-     * The remount happens in namespace_remount_ro after chroot. */
-    (void)rootfs;
-}
-
 void namespace_chroot(const char *rootfs) {
     if (chroot(rootfs) < 0) die("chroot");
     if (chdir("/") < 0) die("chdir /");
