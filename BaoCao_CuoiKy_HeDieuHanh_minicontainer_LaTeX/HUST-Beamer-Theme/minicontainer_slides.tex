@@ -18,8 +18,8 @@
   footermeta=off
 ]{source/beamerthemeHUST}
 
-%% Dong bo font monospace (tranh roi ve Computer Modern Typewriter)
-\setmonofont{DejaVu Sans Mono}[Scale=0.84]
+%% Khong dung font monospace: dong bo voi font chinh
+\urlstyle{same}
 
 \usepackage{booktabs}
 \usepackage{tabularx}
@@ -93,14 +93,14 @@
   \usebackgroundtemplate{}%
 }
 
-%% Slide chuyen muc lon can giua tuyet doi ca ngang lan doc tren nen do
+%% Slide chuyen muc lon can giua tuyet doi ca ngang lan doc tren nen do (khong dung remember picture de luon dung ngay pass 1)
 \newcommand{\hustsectionslide}[1]{%
-  \begin{hustdarkframe}
-    \begin{tikzpicture}[remember picture, overlay]
-      \node[anchor=center, text width=0.82\paperwidth, align=center] at (current page.center) {%
-        {\fontsize{28}{34}\selectfont\bfseries\color{white}\MakeUppercase{#1}\par}%
-      };
-    \end{tikzpicture}
+  \begin{hustdarkframe}[c]
+    \centering
+    \vspace*{1.40cm}%
+    \parbox{0.78\paperwidth}{\centering
+      {\fontsize{28}{36}\selectfont\bfseries\color{white}\MakeUppercase{#1}\par}%
+    }
   \end{hustdarkframe}%
 }
 
@@ -183,40 +183,40 @@
     \begin{column}{0.50\textwidth}
       \footnotesize
       \textbf{Bối cảnh thiết bị biên:}
-      \begin{itemize}\setlength{\itemsep}{3.5pt}
+      \begin{itemize}\setlength{\itemsep}{2.5pt}
         \item Thiết bị IoT tăng từ \textbf{18,5 tỷ} năm 2024 lên dự báo \textbf{39 tỷ} vào năm 2030, phần lớn RAM dưới \textbf{2 GB}.
-        \item Nhiều dịch vụ nhỏ (MQTT, cảm biến, web cục bộ) cần chạy cô lập chung một nhân Linux qua tiến trình, namespace, cgroup v2 và Seccomp-BPF.
+        \item Nhiều ứng dụng nhỏ (cảm biến, truyền tin, web nội bộ) cần chạy tách biệt trên cùng thiết bị mà vẫn tiết kiệm tài nguyên.
       \end{itemize}
-      \vskip0.35em
+      \vskip0.28em
       \textbf{Khoảng trống bài toán:}
-      \begin{itemize}\setlength{\itemsep}{3.5pt}
+      \begin{itemize}\setlength{\itemsep}{2.5pt}
         \item \textbf{Công cụ đầy đủ (Docker):} Duy trì dịch vụ nền thường trực, chiếm nhiều RAM cố định và tăng độ trễ khởi động.
         \item \textbf{Lõi mức thấp (runc):} Gọn nhẹ nhưng thiếu quản lý image, mạng, vòng đời và chuyển đổi đa kiến trúc CPU.
       \end{itemize}
-      \vskip0.35em
-      \hustcard[hustcrimson]{Định hướng giải pháp}{Xây dựng \textbf{minicontainer v2.5.0}: một tệp thực thi tĩnh bằng C, gọi thẳng nhân Linux, không dịch vụ nền.}
+      \vskip0.20em
+      \hustcard[hustcrimson]{Định hướng giải pháp}{Xây dựng công cụ chạy container gọn nhẹ cho thiết bị nhúng: không dịch vụ nền, dễ triển khai và tối ưu cho máy ít RAM.}
     \end{column}
     \begin{column}{0.47\textwidth}
       \centering
       \vspace{0.2em}
       \fbox{\includegraphics[width=0.95\linewidth, height=5.1cm, keepaspectratio]{1.png}}
       \par\vspace{0.35em}
-      {\scriptsize Mô hình cô lập ứng dụng và thư viện dùng chung nhân Linux}
+      {\scriptsize Mô hình ứng dụng container}
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide I.2: So sanh vong doi Docker va minicontainer
-\begin{frame}[t]{So sánh vòng đời Docker và minicontainer}
+\begin{frame}[t]{So sánh Docker và minicontainer}
   \begin{columns}[T]
     \begin{column}{0.44\textwidth}
       \footnotesize
       \vspace{0.15em}
       \textbf{Phân tích ba giai đoạn vận hành:}
       \begin{itemize}\setlength{\itemsep}{7pt}
-        \item \textbf{1. Cấp phát:} Docker chuyển yêu cầu qua 4 tầng trung gian CLI $\to$ dockerd $\to$ containerd $\to$ runc gây trễ lớn. minicontainer tạo ngay một tiến trình giám sát ngắn hạn gọi thẳng \texttt{clone}, \texttt{mount} và \texttt{cgroupfs}.
+        \item \textbf{1. Cấp phát:} Docker chuyển yêu cầu qua 4 tầng trung gian CLI $\to$ dockerd $\to$ containerd $\to$ runc gây trễ lớn. minicontainer tạo ngay một tiến trình giám sát ngắn hạn gọi thẳng clone, mount và cgroupfs.
         \item \textbf{2. Chạy tác vụ:} Cả hai vận hành ứng dụng dưới dạng tiến trình Linux cô lập, dùng chung nhân và bộ lập lịch của máy chủ.
-        \item \textbf{3. Kết thúc và thu hồi:} Docker giữ nguyên \texttt{dockerd} và \texttt{containerd} thường trực trong RAM. minicontainer tự dọn cgroup, mạng, trạng thái rồi thoát về \textbf{0 tiến trình, 0 MB RAM}.
+        \item \textbf{3. Kết thúc và thu hồi:} Docker giữ nguyên dockerd và containerd thường trực trong RAM. minicontainer tự dọn cgroup, mạng, trạng thái rồi thoát về \textbf{0 tiến trình, 0 MB RAM}.
       \end{itemize}
     \end{column}
     \begin{column}{0.53\textwidth}
@@ -248,9 +248,6 @@
           \node[ph, fit=(d4)(m4)] (p2) {};
           \node[ph, fit=(d5)(m5)] (p3) {};
         \end{scope}
-        \node[font=\scriptsize\bfseries\color{hustcrimson}, align=center] at (0, -1.62) {1. Cấp\\phát};
-        \node[font=\scriptsize\bfseries\color{hustcrimson}, align=center] at (0, -3.72) {2. Chạy\\tác vụ};
-        \node[font=\scriptsize\bfseries\color{hustcrimson}, align=center] at (0, -5.06) {3. Thu\\hồi};
 
         \draw[arr] (d1) -- (d2); \draw[arr] (d2) -- (d3); \draw[arr] (d3) -- (d4); \draw[arr] (d4) -- (d5);
         \draw[arr] (m1) -- (m2); \draw[arr] (m2) -- (m4); \draw[arr] (m4) -- (m5);
@@ -263,150 +260,179 @@
 \begin{frame}[t]{Nguyên tắc và phạm vi đề tài}
   \begin{columns}[T]
     \begin{column}{0.58\textwidth}
-      \footnotesize
-      \textbf{Bốn nguyên tắc thiết kế tổng thể:}
-      \vskip0.45em
-      \renewcommand{\arraystretch}{1.40}
-      \begin{tabularx}{\linewidth}{|>{\husttblkey\centering\arraybackslash}m{0.62cm}|>{\raggedright\arraybackslash}m{2.55cm}|X|}
+      \small
+      \textbf{Bốn nguyên tắc thiết kế:}
+      \vskip0.55em
+      \renewcommand{\arraystretch}{1.48}
+      \setlength{\extrarowheight}{0.5pt}
+      \begin{tabularx}{\linewidth}{|>{\husttblkey\centering\arraybackslash}m{0.62cm}|>{\raggedright\arraybackslash}m{2.40cm}|X|}
         \hline
         \husttblhdr{TT} & \husttblhdr{Nguyên tắc} & \husttblhdr{Yêu cầu triển khai} \\
         \hline
         1 & Không dịch vụ nền & Không duy trì tiến trình thường trực, rảnh bằng 0 MB RAM và 0\% CPU \\
         \hline
-        2 & Gọi thẳng nhân Linux & Dùng trực tiếp \texttt{clone}, \texttt{mount}, \texttt{chroot}, \texttt{cgroupfs}, \texttt{prctl}, \texttt{execvp} \\
+        2 & Gọi thẳng nhân Linux & Dùng trực tiếp clone, mount, \mbox{chroot}, cgroupfs, prctl, execvp \\
         \hline
-        3 & Một tệp tĩnh duy nhất & Biên dịch tĩnh với \texttt{musl}, chép sang máy đích là chạy được ngay \\
+        3 & Một tệp tĩnh duy nhất & Biên dịch tĩnh với musl, chép sang máy đích là chạy được ngay \\
         \hline
         4 & Đo trên phần cứng thật & Mọi kết luận hiệu năng và chức năng gắn với số liệu thực đo \\
         \hline
       \end{tabularx}
-      \vskip0.55em
-      \hustcard[teal!80!black]{Quy trình lặp 5 bước}{Khảo sát phần cứng/nhân $\to$ thử từng cơ chế $\to$ xây dựng $\to$ kiểm thử máy thật $\to$ ghi nhật ký \texttt{VERIFICATION\_LOG.md}.}
     \end{column}
     \begin{column}{0.39\textwidth}
-      \footnotesize
+      \small
       \textbf{Phạm vi áp dụng:}
-      \vskip0.35em
-      \hustcard[hustnavy]{Thiết bị mục tiêu}{TV Box Amlogic/Allwinner, Raspberry Pi, Orange Pi 1--2 GB RAM; bổ trợ Linux x86\_64, WSL2 và macOS qua Lima.}
-      \vskip0.45em
-      \hustcard[teal!80!black]{Ứng dụng trọng tâm}{Dịch vụ IoT (MQTT, cảm biến), web nhẹ, ảnh Docker Hub và đóng gói chuyển máy khác CPU không giả lập.}
-      \vskip0.45em
-      \hustcard[hustcrimson]{Ngoài phạm vi}{Cụm đa máy Kubernetes, chạy không cần quyền root máy chủ, giả lập CPU bằng QEMU hay container Windows.}
+      \vskip0.55em
+      \begin{tikzpicture}
+        \node[rectangle, draw=hustnavy!80, fill=hustnavy!6, rounded corners=2.5pt,
+              text width=\linewidth-14pt, minimum height=1.55cm, align=left, inner sep=6pt, font=\footnotesize] {%
+          {\small\bfseries\color{hustnavy}Thiết bị mục tiêu}\par\vspace{3pt}%
+          TV Box Amlogic; Linux x86\_64 (Ubuntu, Fedora Server), WSL2 và Lima (MacOS).%
+        };
+      \end{tikzpicture}
+      \vskip0.55em
+      \begin{tikzpicture}
+        \node[rectangle, draw=teal!80!black, fill=teal!6, rounded corners=2.5pt,
+              text width=\linewidth-14pt, minimum height=1.55cm, align=left, inner sep=6pt, font=\footnotesize] {%
+          {\small\bfseries\color{teal!80!black}Ứng dụng trọng tâm}\par\vspace{3pt}%
+          Dịch vụ IoT (MQTT, cảm biến), web nhẹ và đóng gói ship thiết bị khác.%
+        };
+      \end{tikzpicture}
+      \vskip0.55em
+      \begin{tikzpicture}
+        \node[rectangle, draw=hustcrimson!80, fill=hustcrimson!6, rounded corners=2.5pt,
+              text width=\linewidth-14pt, minimum height=1.80cm, align=left, inner sep=6pt, font=\footnotesize] {%
+          {\small\bfseries\color{hustcrimson}Ngoài phạm vi}\par\vspace{3pt}%
+          Cụm nhiều máy chủ quy mô lớn, ứng dụng nặng tài nguyên như AI, phần mềm yêu cầu giao diện đồ hoạ và chạy ứng dụng ngoài nền tảng Linux.%
+        };
+      \end{tikzpicture}
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide I.4: Co so ly thuyet 1/4
-\begin{frame}[t]{Cơ sở lý thuyết (1/4): Kiến trúc HĐH, chế độ kép và nhân Linux}
+\begin{frame}[t]{Cơ sở lý thuyết: Kiến trúc OS và nhân Linux}
   \begin{columns}[T]
-    \begin{column}{0.50\textwidth}
-      \footnotesize
-      \hustbadge{hustcrimson}{ET4291 · Chương 1} \hustbadge{hustnavy}{Kiến trúc HĐH}
-      \vskip0.4em
-      \begin{itemize}\setlength{\itemsep}{4.5pt}
-        \item \textbf{Hai vai trò HĐH:} \emph{máy tính mở rộng} (ẩn phần cứng bằng tiến trình, bộ nhớ ảo, hệ tệp) và \emph{quản lý tài nguyên} (chia CPU theo thời gian, RAM/đĩa theo không gian).
-        \item \textbf{Tách Chính sách \& Cơ chế:} Nhân cung cấp cơ chế (namespace, cgroup v2, seccomp); \texttt{minicontainer} đặt chính sách ở User Space.
-        \item \textbf{Nhân Linux đơn khối nạp động (LKM):} Gom tiến trình, VFS, mạng, driver trong Kernel Space; \textbf{shell và tiện ích thuộc User Space}.
+    \begin{column}{0.49\textwidth}
+      \small
+      \vskip0.55em
+      \begin{itemize}\setlength{\itemsep}{14pt}
+        \item \textbf{Hai vai trò OS:} Đơn giản hóa việc sử dụng máy tính bằng cách ẩn phần cứng bằng tiến trình, bộ nhớ ảo, hệ tệp và quản lý tài nguyên - chia CPU theo thời gian, RAM/đĩa theo không gian.
+        \item \textbf{Tách chính sách \& cơ chế:} Nhân cung cấp cơ chế (namespace, cgroup v2, seccomp); minicontainer đặt chính sách ở Userspace.
+        \item \textbf{Nhân Linux đơn khối nạp động (LKM):} Gom tiến trình, VFS, mạng, driver trong Kernelspace; \textbf{shell và tiện ích thuộc Userspace}.
       \end{itemize}
-      \vskip0.35em
-      \hustanalogy{Hình dung dễ hiểu: Quầy giao dịch ngân hàng}{Ứng dụng (\textbf{User Mode}) là khách hàng --- không tự mở két sắt phần cứng, mà điền ``phiếu yêu cầu'' (\textbf{System Call}) qua 5 bước để nhân (\textbf{Kernel Mode}) kiểm tra quyền rồi thực thi giúp.}
     \end{column}
-    \begin{column}{0.47\textwidth}
+    \begin{column}{0.48\textwidth}
       \centering
+      \vskip0.15em
       \begin{tikzpicture}[
-        ly/.style={rectangle, draw=hustnavy, fill=hustnavy!8, text width=5.95cm, minimum height=0.68cm, align=center, font=\scriptsize, rounded corners=2pt},
-        kr/.style={rectangle, draw=hustcrimson, fill=hustcrimson!8, text width=5.95cm, minimum height=1.08cm, align=center, font=\scriptsize, rounded corners=2pt},
-        hw/.style={rectangle, draw=hustblack!70, fill=black!8, text width=5.95cm, minimum height=0.66cm, align=center, font=\scriptsize, rounded corners=2pt},
-        arr/.style={-{Stealth[length=1.9mm]}, thick}
+        ly/.style={rectangle, draw=hustnavy, fill=hustnavy!8, text width=6.15cm, minimum height=0.84cm, align=center, font=\footnotesize, rounded corners=2.5pt},
+        kr/.style={rectangle, draw=hustcrimson, fill=hustcrimson!8, text width=6.15cm, minimum height=1.24cm, align=center, font=\footnotesize, rounded corners=2.5pt},
+        hw/.style={rectangle, draw=hustblack!70, fill=black!8, text width=6.15cm, minimum height=0.80cm, align=center, font=\footnotesize, rounded corners=2.5pt},
+        arr/.style={-{Stealth[length=2.2mm]}, thick}
       ]
-        \node[ly] (u) at (0,0) {\textbf{Ứng dụng (User Space):} shell, \texttt{minicontainer}};
-        \node[ly] (l) at (0,-0.84) {\textbf{Thư viện C / API POSIX:} \texttt{musl} tĩnh (\texttt{read}, \texttt{clone})};
-        \node[ly, draw=hustcrimson, fill=hustcrimson!12] (s) at (0,-1.68) {\textbf{Ranh giới System Call} (\emph{mode bit}: User $\leftrightarrow$ Kernel)};
-        \node[kr] (k) at (0,-2.78) {\textbf{Nhân Linux (Kernel Space):} tiến trình (\texttt{task\_struct}),\\hệ tệp (VFS), \texttt{cgroup v2}, mạng, driver, \texttt{ioctl}};
-        \node[hw] (h) at (0,-3.84) {\textbf{Phần cứng:} CPU, RAM, eMMC/SSD, card mạng};
+        \node[ly] (u) at (0,0) {\textbf{Ứng dụng (Userspace):} shell, minicontainer};
+        \node[ly] (l) at (0,-1.18) {\textbf{Thư viện C / API POSIX:} musl tĩnh (read, clone)};
+        \node[ly, draw=hustcrimson, fill=hustcrimson!12] (s) at (0,-2.36) {\textbf{System Call} (mode bit: User $\leftrightarrow$ Kernel)};
+        \node[kr] (k) at (0,-3.74) {\textbf{Nhân Linux (Kernelspace):} \\ Tiến trình (task\_struct),hệ thống tệp (VFS), cgroup v2, mạng, driver, ioctl};
+        \node[hw] (h) at (0,-5.10) {\textbf{Phần cứng:} CPU, RAM, eMMC/SSD, card mạng};
 
         \draw[arr, hustnavy] (u) -- (l);
         \draw[arr, hustcrimson] (l) -- (s);
         \draw[arr, hustcrimson] (s) -- (k);
         \draw[arr, hustblack] (k) -- (h);
       \end{tikzpicture}
-      \vskip0.2em
-      \hustcard[teal!80!black]{3 lối vào nhân \& đơn vị nhị phân}{System call (chủ đích), Exception/Trap (lỗi lệnh), IRQ/Timer (bất đồng bộ giành CPU). Quy ước: $1\,\text{KiB} = 1.024\,\text{B}$ nên $360\,\text{KiB} = 368.640\,\text{B}$.}
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide I.5: Co so ly thuyet 2/4
-\begin{frame}[t]{Cơ sở lý thuyết (2/4): Tiến trình, vòng đời và giao tiếp IPC}
+\begin{frame}[t]{Cơ sở lý thuyết: Tiến trình, vòng đời và giao tiếp IPC}
   \begin{columns}[T]
     \begin{column}{0.49\textwidth}
-      \hustbadge{hustcrimson}{ET4291 · Chương 3} \hustbadge{hustnavy}{Tiến trình}
-      \vskip0.35em
-      \hustanalogy{Chương trình vs Tiến trình}{Chương trình trên đĩa là \textbf{cuốn công thức} (thụ động); tiến trình là \textbf{đầu bếp đang nấu} (chủ động, có trạng thái riêng).}
-      \vskip0.35em
+      \vskip0.20em
       \centering
       \begin{tikzpicture}[
-        mem/.style={rectangle, draw=hustblack!75, minimum width=2.20cm, minimum height=0.45cm, align=center, font=\scriptsize, inner sep=1pt},
-        st/.style={rectangle, draw=hustnavy, fill=hustnavy!8, rounded corners=3pt, minimum width=1.40cm, minimum height=0.48cm, align=center, font=\scriptsize},
-        arr/.style={-{Stealth[length=1.6mm]}, semithick}
+        mem/.style={rectangle, draw=hustblack!75, minimum width=2.8cm, minimum height=0.50cm, align=center, font=\footnotesize, inner sep=1pt},
+        st/.style={rectangle, draw=hustnavy, fill=hustnavy!8, rounded corners=3pt, minimum width=1.62cm, minimum height=0.58cm, align=center, font=\footnotesize},
+        arr/.style={-{Stealth[length=1.9mm]}, semithick}
       ]
-        \node[font=\scriptsize\bfseries\color{hustnavy}] at (-2.05, 0.45) {Không gian địa chỉ};
-        \node[mem, fill=hustamber!18] (stk) at (-2.05, 0) {Stack $\downarrow$};
-        \node[mem, fill=teal!14] (hp) at (-2.05, -0.52) {Heap $\uparrow$};
-        \node[mem, fill=hustnavy!12] (dt) at (-2.05, -1.04) {Data / BSS};
-        \node[mem, fill=black!10] (tx) at (-2.05, -1.56) {Text (mã lệnh)};
-
-        \node[font=\scriptsize\bfseries\color{hustcrimson}] at (1.50, 0.45) {5 trạng thái (PCB / \texttt{task\_struct})};
-        \node[st, fill=black!8, draw=hustblack!60] (nw) at (0.05, -0.15) {New};
-        \node[st] (rd) at (1.68, -0.15) {Ready};
-        \node[st, fill=teal!15, draw=teal!80!black] (rn) at (1.68, -1.05) {Running};
-        \node[st, fill=hustcrimson!12, draw=hustcrimson] (tm) at (3.30, -1.05) {Terminated};
-        \node[st, fill=hustamber!16, draw=hustamber!90!black] (wt) at (0.05, -1.65) {Waiting};
+        %% Hang tren: 5 trang thai (khong chong cheo, Waiting -> Ready di thang len)
+        \node[font=\footnotesize\bfseries\color{hustcrimson}] at (1.85, 0.52) {5 trạng thái tiến trình (PCB / task\_struct)};
+        \node[st, fill=black!8, draw=hustblack!60, minimum width=1.20cm] (nw) at (-0.15, -0.10) {New};
+        \node[st] (rd) at (1.85, -0.10) {Ready};
+        \node[st, fill=teal!15, draw=teal!80!black] (rn) at (3.95, -1.15) {Running};
+        \node[st, fill=hustamber!16, draw=hustamber!90!black] (wt) at (1.85, -2.20) {Waiting};
+        \node[st, fill=hustcrimson!12, draw=hustcrimson, minimum width=1.70cm] (tm) at (3.95, -2.20) {Terminated};
 
         \draw[arr] (nw) -- (rd);
-        \draw[arr] ([xshift=4pt]rd.south) -- ([xshift=4pt]rn.north);
-        \draw[arr] ([xshift=-4pt]rn.north) -- ([xshift=-4pt]rd.south);
+        \draw[arr] ([yshift=4pt]rd.east) -| ([xshift=8pt]rn.north);
+        \draw[arr] ([xshift=-8pt]rn.north) |- ([yshift=-4pt]rd.east);
         \draw[arr] (rn) -- (tm);
-        \draw[arr] (rn.west) -| (wt.north);
-        \draw[arr] (wt.east) -| ([xshift=-12pt]rd.south);
+        \draw[arr] (rn.west) -| ([xshift=10pt]wt.north);
+        \draw[arr] ([xshift=-10pt]wt.north) -- ([xshift=-10pt]rd.south);
+
+        %% Hang duoi: Khong gian dia chi xep ngang gon gang
+        \node[font=\footnotesize\bfseries\color{hustnavy}] at (1.85, -3.12) {Không gian địa chỉ một tiến trình};
+        \node[mem, fill=black!10, minimum width=1.45cm] (tx) at (-0.30, -3.65) {Text};
+        \node[mem, fill=hustnavy!12, minimum width=1.45cm] (dt) at (1.15, -3.65) {Data/BSS};
+        \node[mem, fill=teal!14, minimum width=1.45cm] (hp) at (2.60, -3.65) {Heap $\uparrow$};
+        \node[mem, fill=hustamber!18, minimum width=1.45cm] (stk) at (4.05, -3.65) {Stack $\downarrow$};
       \end{tikzpicture}
-      \vskip0.25em
-      {\scriptsize\textbf{Chuyển ngữ cảnh (Context Switch):} lưu/nạp PCB là phụ trội (\emph{overhead}); trên 1 lõi CPU tối đa 1 tiến trình \emph{Running}.}
+      \vskip0.30em
+      \begin{tikzpicture}
+        \node[rectangle, draw=hustblack!45, fill=black!4, rounded corners=2.5pt,
+              text width=\linewidth-14pt, align=left, inner sep=5pt, font=\footnotesize] {%
+          \textbf{Context Switch:} lưu và nạp lại PCB là chi phí phụ trội; mỗi lõi CPU chỉ chạy tối đa 1 tiến trình ở trạng thái Running.%
+        };
+      \end{tikzpicture}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \hustcard[hustnavy]{1. Tạo, thay thế, chờ \& PID 1 / Zombie / Orphan}{
-        \texttt{fork}/\texttt{clone} tạo con $\to$ \texttt{exec} nạp chương trình $\to$ \texttt{wait} thu mã thoát. Cha không \texttt{wait} sinh \textbf{Zombie (\texttt{Z})}; cha chết trước sinh \textbf{Orphan} do PID 1 hoặc cờ \texttt{PR\_SET\_\-CHILD\_\-SUBREAPER} nhận nuôi.
-      }
-      \vskip0.38em
-      \hustcard[teal!80!black]{2. Tín hiệu \& Giao tiếp liên tiến trình (IPC)}{
-        \textbf{Signal:} \texttt{SIGINT}, \texttt{SIGTERM}, \texttt{SIGKILL}, \texttt{SIGHUP}. \textbf{IPC:} \texttt{pipe} (ống 1 chiều cha--con), \texttt{shared memory} (nhanh, dễ \emph{race}), \texttt{socket} (\texttt{IP:Port}, cổng $< 1024$ đặc quyền).
-      }
-      \vskip0.38em
-      \hustcard[hustcrimson]{3. minicontainer can thiệp trực tiếp}{
-        \texttt{clone} tách 5+1 namespace (PID 1), 2 ống \texttt{ready}/\texttt{go}, giám sát ngắn hạn \texttt{pidfd}+\texttt{epoll}, kiểm trạng thái \texttt{Z}, \texttt{setsid()} tránh \texttt{SIGHUP}, cgroup v2 giới hạn CPU/RAM/PID.
-      }
+      \vskip0.20em
+      \begin{tikzpicture}
+        \node[rectangle, draw=hustnavy!80, fill=hustnavy!6, rounded corners=2.5pt,
+              text width=\linewidth-14pt, minimum height=1.55cm, align=left, inner sep=6pt, font=\footnotesize] {%
+          {\small\bfseries\color{hustnavy}1. Vòng đời tiến trình con}\par\vspace{3pt}%
+          Tạo con (fork/clone) $\to$ chạy chương trình (exec) $\to$ chờ kết thúc (wait). Quên wait sinh xác (Zombie); cha thoát trước thì con do PID 1 nhận nuôi.%
+        };
+      \end{tikzpicture}
+      \vskip0.55em
+      \begin{tikzpicture}
+        \node[rectangle, draw=teal!80!black, fill=teal!6, rounded corners=2.5pt,
+              text width=\linewidth-14pt, minimum height=1.55cm, align=left, inner sep=6pt, font=\footnotesize] {%
+          {\small\bfseries\color{teal!80!black}2. Tín hiệu và giao tiếp (IPC)}\par\vspace{3pt}%
+          Tín hiệu (SIGINT, SIGTERM, SIGKILL) dùng để báo sự kiện hoặc dừng. Trao đổi dữ liệu qua ống (pipe), bộ nhớ chung hoặc socket mạng.%
+        };
+      \end{tikzpicture}
+      \vskip0.55em
+      \begin{tikzpicture}
+        \node[rectangle, draw=hustcrimson!80, fill=hustcrimson!6, rounded corners=2.5pt,
+              text width=\linewidth-14pt, minimum height=1.65cm, align=left, inner sep=6pt, font=\footnotesize] {%
+          {\small\bfseries\color{hustcrimson}3. Ứng dụng trong minicontainer}\par\vspace{3pt}%
+          Tách container thành PID 1 riêng, đồng bộ cha--con bằng 2 ống ready/go, chờ thoát bằng pidfd + epoll và giới hạn CPU/RAM qua cgroup v2.%
+        };
+      \end{tikzpicture}
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide I.6: Co so ly thuyet 3/4
-\begin{frame}[t]{Cơ sở lý thuyết (3/4): Hệ thống tệp, quyền truy cập và gắn kết}
+\begin{frame}[t]{Cơ sở lý thuyết: Hệ thống tệp, quyền truy cập và gắn kết}
   \begin{columns}[T]
     \begin{column}{0.49\textwidth}
-      \hustbadge{hustcrimson}{ET4291 · Chương 12--13} \hustbadge{hustnavy}{Hệ thống tệp}
-      \vskip0.35em
+      \vskip0.20em
       \centering
       \begin{tikzpicture}[
-        bx/.style={rectangle, draw=hustblack!75, fill=white, rounded corners=2pt, align=center, font=\scriptsize, inner sep=2.5pt, minimum height=0.58cm},
-        arr/.style={-{Stealth[length=1.7mm]}, semithick}
+        bx/.style={rectangle, draw=hustblack!75, fill=white, rounded corners=2.5pt, align=center, font=\footnotesize, inner sep=3pt, minimum height=0.66cm},
+        arr/.style={-{Stealth[length=2.0mm]}, semithick}
       ]
-        \node[bx, fill=hustnavy!10, draw=hustnavy, text width=1.6cm] (f1) at (0, 0.45) {\texttt{fd 3} (\texttt{open})};
-        \node[bx, fill=hustnavy!10, draw=hustnavy, text width=1.6cm] (f2) at (0, -0.30) {\texttt{fd 4} (\texttt{dup})};
-        \node[bx, fill=hustamber!14, draw=hustamber!90!black, text width=1.85cm] (o1) at (2.1, 0.08) {Open desc.\\chung offset};
-        \node[bx, fill=hustnavy!10, draw=hustnavy, text width=1.6cm] (f3) at (0, -1.15) {\texttt{fd 5} (\texttt{open})};
-        \node[bx, fill=hustamber!14, draw=hustamber!90!black, text width=1.85cm] (o2) at (2.1, -1.15) {Open desc.\\offset riêng};
-        \node[bx, fill=teal!12, draw=teal!80!black, text width=1.75cm] (in) at (4.35, -0.35) {\textbf{inode 42}\\mode, UID\\\texttt{nlink = 2}};
-        \node[bx, fill=black!8, text width=1.75cm] (dt) at (4.35, -1.42) {Chuỗi byte\\dữ liệu};
+        \node[bx, fill=hustnavy!10, draw=hustnavy, text width=1.42cm] (f1) at (0, 0.60) {fd 3\\(open)};
+        \node[bx, fill=hustnavy!10, draw=hustnavy, text width=1.42cm] (f2) at (0, -0.35) {fd 4\\(dup)};
+        \node[bx, fill=hustamber!14, draw=hustamber!90!black, text width=1.68cm] (o1) at (2.40, 0.12) {Open desc.\\chung offset};
+        \node[bx, fill=hustnavy!10, draw=hustnavy, text width=1.42cm] (f3) at (0, -1.40) {fd 5\\(open)};
+        \node[bx, fill=hustamber!14, draw=hustamber!90!black, text width=1.68cm] (o2) at (2.40, -1.40) {Open desc.\\offset riêng};
+        \node[bx, fill=teal!12, draw=teal!80!black, text width=1.55cm] (in) at (4.95, -0.15) {\textbf{inode 42}\\quyền, chủ\\nlink = 2};
+        \node[bx, fill=black!8, text width=1.55cm] (dt) at (4.95, -1.55) {Chuỗi byte\\dữ liệu};
 
         \draw[arr] (f1.east) -- (o1.west);
         \draw[arr] (f2.east) -- (o1.west);
@@ -415,63 +441,40 @@
         \draw[arr] (o2.east) -- (in.west);
         \draw[arr] (in.south) -- (dt.north);
       \end{tikzpicture}
-      \vskip0.35em
+      \vskip0.32em
       \footnotesize
-      \begin{itemize}\setlength{\itemsep}{3.5pt}
-        \item \textbf{Ba tầng tách biệt:} tên trong thư mục (\emph{dentry}) $\to$ \texttt{inode} (metadata) $\to$ chuỗi byte nội dung.
-        \item \textbf{Hard link vs Symlink:} hard link thêm tên cùng \texttt{inode} (\texttt{unlink} chỉ xoá dữ liệu khi \texttt{nlink=0} và hết \texttt{fd} mở); symlink chỉ chứa chuỗi đường dẫn đích.
-        \item \textbf{\texttt{mount} \& \texttt{mmap}:} \texttt{mount} đổi cách phân giải tên (không copy dữ liệu); \texttt{mmap} ánh xạ tệp vào bộ nhớ ảo.
+      \begin{itemize}\setlength{\itemsep}{6pt}
+        \item \textbf{Ba tầng tách biệt:} tên tệp $\to$ inode (thông tin mô tả) $\to$ chuỗi byte dữ liệu gốc.
+        \item \textbf{Liên kết tệp:} hard link thêm tên trỏ cùng inode (chỉ xoá dữ liệu khi hết tên và hết tiến trình mở); symlink chỉ là đường dẫn tắt.
+        \item \textbf{Gắn kết (mount):} ghép thư mục này vào vị trí khác mà không cần sao chép dữ liệu.
       \end{itemize}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \hustanalogy{Ẩn dụ hành lang: Tại sao bắt buộc có quyền \texttt{o+x}?}{
-        Thư mục là hành lang: \texttt{r} xem biển phòng, \texttt{w} thêm/gỡ biển, còn \textbf{\texttt{x} là chìa khoá bước qua}. Trong userns, UID 0 bên trong là \textbf{UID 65534 (\texttt{others})} ngoài host $\Rightarrow$ chỉ cần 1 thư mục cha thiếu \texttt{o+x} là bị nhân chặn ngay!
-      }
-      \vskip0.38em
-      \hustcard[hustnavy]{Hệ thống tệp trong minicontainer}{
-        Rootfs gộp sẵn dưới \texttt{/var/lib/minicontainer/images/}; \texttt{MS\_PRIVATE} chống lan host; \texttt{bind mount} gắn \texttt{-v}/\texttt{--device}; \texttt{chroot} đổi gốc \texttt{/}; \texttt{procfs} ẩn host; \texttt{tmpfs} giữ 4 vùng ghi khi \texttt{--read-only}.
-      }
-      \vskip0.38em
-      \hustcard[hustcrimson]{Chống thoát gốc \& đếm đĩa chính xác}{
-        \texttt{cp} và kiểm tra ELF giải symlink trong gốc container; \texttt{disk.c} dùng \texttt{nftw(FTW\_PHYS|FTW\_MOUNT)} + bảng băm \texttt{inode} tránh đếm trùng hard link BusyBox; Seccomp chặn \texttt{mount}, \texttt{pivot\_root}.
-      }
+      \vskip0.20em
+      \begin{tikzpicture}
+        \node[rectangle, draw=hustamber!90!black, fill=hustamber!12, rounded corners=2.5pt,
+              text width=\linewidth-14pt, minimum height=1.60cm, align=left, inner sep=6pt, font=\footnotesize] {%
+          {\small\bfseries\color{hustamber!80!black}1. Tại sao cần quyền đi qua (o+x)?}\par\vspace{3pt}%
+         Các quyền của 1 file: r để đọc, w để viết, x để thực thi. Container chạy quyền khách (65534) nên 1 thư mục cha thiếu o+x bị chặn.%
+        };
+      \end{tikzpicture}
+      \vskip0.55em
+      \begin{tikzpicture}
+        \node[rectangle, draw=hustnavy!80, fill=hustnavy!6, rounded corners=2.5pt,
+              text width=\linewidth-14pt, minimum height=1.60cm, align=left, inner sep=6pt, font=\footnotesize] {%
+          {\small\bfseries\color{hustnavy}2. Hệ thống tệp trong minicontainer}\par\vspace{3pt}%
+          Tách vùng gắn kết bằng MS\_PRIVATE, đổi gốc / bằng chroot, gắn /proc mới để ẩn host và dùng tmpfs giữ vùng ghi khi bật chỉ đọc.%
+        };
+      \end{tikzpicture}
+      \vskip0.55em
+      \begin{tikzpicture}
+        \node[rectangle, draw=hustcrimson!80, fill=hustcrimson!6, rounded corners=2.5pt,
+              text width=\linewidth-14pt, minimum height=1.60cm, align=left, inner sep=6pt, font=\footnotesize] {%
+          {\small\bfseries\color{hustcrimson}3. An toàn và đo dung lượng đúng}\par\vspace{3pt}%
+          Kiểm tra symlink để chống thoát gốc container; đếm dung lượng đĩa theo inode để không tính trùng các tệp hard link của BusyBox.%
+        };
+      \end{tikzpicture}
     \end{column}
-  \end{columns}
-\end{frame}
-
-%% Slide I.7: Co so ly thuyet 4/4
-\begin{frame}[t]{Từ lý thuyết đến thực tế: Nhân Linux làm gì khi gõ minicontainer run?}
-  \noindent\parbox{\textwidth}{\centering\footnotesize
-    \textbf{Kịch bản minh hoạ:} \texttt{sudo minicontainer run --image alpine-3.19 --ram 64M --cpu 20 --net=bridge /bin/sh}}
-  \par\vskip0.45em
-  \centering
-  \begin{tikzpicture}[
-    b1/.style={rectangle, draw=hustnavy, fill=hustnavy!8, rounded corners=2.5pt, text width=2.82cm, minimum height=1.32cm, align=center, font=\scriptsize, inner sep=3pt},
-    b2/.style={rectangle, draw=hustamber!90!black, fill=hustamber!12, rounded corners=2.5pt, text width=2.82cm, minimum height=1.32cm, align=center, font=\scriptsize, inner sep=3pt},
-    b3/.style={rectangle, draw=hustcrimson, fill=hustcrimson!9, rounded corners=2.5pt, text width=2.82cm, minimum height=1.32cm, align=center, font=\scriptsize, inner sep=3pt},
-    b4/.style={rectangle, draw=teal!80!black, fill=teal!11, rounded corners=2.5pt, text width=2.82cm, minimum height=1.32cm, align=center, font=\scriptsize, inner sep=3pt},
-    arr/.style={-{Stealth[length=2mm]}, thick, hustblack}
-  ]
-    \node[b1] (s1) at (0, 0) {\textbf{1. Kiểm tra \& chuẩn bị}\\Root, \texttt{o+x}, ELF,\\tạo \texttt{/app}, cgroup v2};
-    \node[b1] (s2) at (3.35, 0) {\textbf{2. Tạo tiến trình}\\\texttt{clone()} 6 namespace\\+ 2 ống \texttt{ready}/\texttt{go}};
-    \node[b2] (s3) at (6.70, 0) {\textbf{3. Bắt tay cha--con}\\\texttt{uid\_map} $0\!\to\!65534$,\\\texttt{cgroup.procs}, \texttt{veth}};
-    \node[b2] (s4) at (10.05, 0) {\textbf{4. Mạng \& môi trường}\\\texttt{ioctl} gán IP, bật \texttt{lo},\\nạp \texttt{env}, \texttt{setsid()}};
-
-    \node[b3] (s5) at (10.05, -1.95) {\textbf{5. Cây hệ thống tệp}\\\texttt{MS\_PRIVATE}, \texttt{/dev} tmpfs,\\bind, \texttt{chroot}, \texttt{/proc}};
-    \node[b3] (s6) at (6.70, -1.95) {\textbf{6. Khoá bảo mật}\\\texttt{rlimit}, bỏ caps,\\\texttt{NO\_NEW\_PRIVS}+Seccomp};
-    \node[b4] (s7) at (3.35, -1.95) {\textbf{7. Nạp ứng dụng}\\\texttt{execvp("/bin/sh")} PID 1,\\cha đợi \texttt{pidfd}/\texttt{epoll}};
-    \node[b4] (s8) at (0, -1.95) {\textbf{8. Thu dọn sạch}\\\texttt{cgroup.kill}, gỡ NAT,\\xoá state $\to$ 0 RAM};
-
-    \draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (s4);
-    \draw[arr] (s4.south) -- (s5.north);
-    \draw[arr] (s5) -- (s6); \draw[arr] (s6) -- (s7); \draw[arr] (s7) -- (s8);
-  \end{tikzpicture}
-  \vskip0.55em
-  \begin{columns}[T]
-    \begin{column}{0.24\textwidth}\hustcard[hustnavy]{Tiến trình \& IPC}{\texttt{clone}, PID 1, ống \texttt{ready}/\texttt{go}, \texttt{setsid}, \texttt{pidfd}+\texttt{epoll}}\end{column}
-    \begin{column}{0.24\textwidth}\hustcard[hustamber!90!black]{Hệ thống tệp}{\texttt{o+x}, \texttt{MS\_PRIVATE}, \texttt{chroot}, \texttt{procfs}, \texttt{tmpfs}, \texttt{/app}}\end{column}
-    \begin{column}{0.24\textwidth}\hustcard[hustcrimson]{Bảo vệ đa lớp}{Userns $0\!\to\!65534$, tước caps, Seccomp-BPF}\end{column}
-    \begin{column}{0.24\textwidth}\hustcard[teal!80!black]{Tài nguyên \& dọn}{cgroup v2, \texttt{cgroup.kill}, \texttt{state\_unlink\_all} $\to$ 0 RAM}\end{column}
   \end{columns}
 \end{frame}
 
@@ -483,48 +486,43 @@
 
 %% Slide II.1: Thiet bi muc tieu
 \begin{frame}[t]{Thiết bị mục tiêu: TV Box S905W}
-  \begin{columns}[T]
-    \begin{column}{0.66\textwidth}
-      \scriptsize
-      \renewcommand{\arraystretch}{1.08}
-      \setlength{\extrarowheight}{0pt}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.73\textwidth}
+      \footnotesize
+      \renewcommand{\arraystretch}{1.14}
+      \setlength{\extrarowheight}{0.2pt}
       \setlength{\tabcolsep}{4pt}
-      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{1.65cm}|>{\raggedright\arraybackslash}m{2.65cm}|X|}
+      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{1.75cm}|>{\raggedright\arraybackslash}m{2.95cm}|X|}
         \hline
-        \husttblhdr{Hạng mục} & \husttblhdr{Thông số thực tế} & \husttblhdr{Ảnh hưởng trực tiếp đến thiết kế} \\
+        \husttblhdr{Hạng mục} & \husttblhdr{Thông số thực tế} & \husttblhdr{Tác động đến thiết kế} \\
         \hline
-        CPU & S905W, 4 nhân A53 100--1200 MHz & Đủ chạy dịch vụ biên nhỏ nhưng tầng quản lý phải rất nhẹ \\
+        CPU & S905W, 4 nhân A53 (1,2 GHz) & Đủ cho dịch vụ nhỏ, tầng quản lý phải nhẹ \\
         \hline
-        RAM & 1.848.204 kB ($\sim$1,8 GB), 0 Swap & Vượt ngưỡng kích hoạt OOM-killer tức thì, buộc bỏ dịch vụ nền \\
+        RAM & 1,8 GB (0 Swap) & Tràn RAM là dừng ngay $\to$ bỏ dịch vụ nền \\
         \hline
-        Lưu trữ & eMMC 16 GB ext4, trống $\sim$7,9 GB & Hỗ trợ gắn chỉ đọc giảm hao mòn flash và kho image gọn \\
+        Lưu trữ & eMMC 16 GB, trống $\sim$7,9 GB & Hỗ trợ chỉ đọc để bền bộ nhớ flash \\
         \hline
-        Hệ điều hành & Ubuntu 26.04, nhân 6.18.38 lược mô-đun & Không nạp thêm mô-đun ngoài, bám sát tính năng nhân sẵn có \\
+        HĐH / Nhân & Ubuntu 26.04, 6.18.38 & Dùng sẵn tính năng nhân, không nạp mô-đun \\
         \hline
-        Namespace & Hỗ trợ đủ 6 loại cần dùng & Dùng 5 loại mặc định, mở thêm network khi cách ly/nối cầu \\
+        Namespace & Đủ 6 loại cô lập & Mặc định 5 loại, thêm mạng khi cần tách \\
         \hline
-        Cgroup & Chỉ bật cgroup v2, không có v1 & Xây dựng bộ điều khiển bám trực tiếp giao diện \texttt{cgroupfs v2} \\
+        Cgroup & Chỉ có cgroup v2 & Giới hạn tài nguyên qua cgroupfs v2 \\
         \hline
-        Bảo mật & Có Seccomp-BPF và userns & Lọc syscall nguy hiểm và ánh xạ root UID 0 $\to$ 65534 \\
+        Bảo mật & Seccomp-BPF và userns & Lọc lệnh hệ thống, hạ quyền root (0 $\to$ 65534) \\
         \hline
-        Hạn mức đĩa & Thiếu ext4 project quota & Tự quét dung lượng thư mục theo chu kỳ (\texttt{nftw}) ở user space \\
+        Hạn mức đĩa & Thiếu ext4 quota & Tự quét dung lượng thư mục ở mức ứng dụng \\
         \hline
-        Biên dịch & Không cài sẵn gcc, make & Biên dịch chéo tĩnh bằng \texttt{musl} trên máy khác rồi chép sang \\
+        Biên dịch & Không có gcc, make & Biên dịch tĩnh bằng musl ở máy khác rồi chép sang \\
         \hline
       \end{tabularx}
     \end{column}
-    \begin{column}{0.31\textwidth}
+    \begin{column}{0.25\textwidth}
       \centering
-      \includegraphics[width=0.84\linewidth, height=1.72cm, keepaspectratio]{tvbox.png}
-      \par\vspace{0.08em}
-      {\footnotesize\bfseries\color{hustcrimson} TV Box Amlogic S905W}\\
-      {\scriptsize Ubuntu 26.04 Armbian · 6.18.38}
-      \vskip0.16em
-      \hustcard[hustcrimson]{1,8 GB RAM · 0 Swap}{Tràn RAM gọi OOM ngay $\Rightarrow$ bỏ dịch vụ nền.}
-      \vskip0.10em
-      \hustcard[hustnavy]{Chỉ bật cgroup v2}{Áp hạn mức trực tiếp qua \texttt{/sys/fs/cgroup}.}
-      \vskip0.10em
-      \hustcard[hustamber!90!black]{Thiếu ext4 project quota}{Bù bằng \texttt{nftw} 1 s + \texttt{RLIMIT\_FSIZE}.}
+      \includegraphics[width=0.98\linewidth, height=3.6cm, keepaspectratio]{tvbox.png}
+      \par\vspace{0.55em}
+      {\small\bfseries\color{hustcrimson} TV Box Amlogic S905W}\par\vspace{0.25em}
+      {\footnotesize Ubuntu 26.04 Armbian}\par
+      {\footnotesize Kernel 6.18.38}
     \end{column}
   \end{columns}
 \end{frame}
@@ -532,32 +530,45 @@
 %% Slide II.2: Do Docker va so sanh giai phap
 \begin{frame}[t]{Đo Docker và so sánh giải pháp}
   \footnotesize
-  \renewcommand{\arraystretch}{1.08}
-  \setlength{\extrarowheight}{0.4pt}
-  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.4cm}|>{\raggedright\arraybackslash}m{3.4cm}|X|}
+  \renewcommand{\arraystretch}{1.28}
+  \setlength{\extrarowheight}{0.6pt}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.55cm}|>{\raggedright\arraybackslash}m{3.85cm}|X|}
     \hline
-    \husttblhdr{Công cụ} & \husttblhdr{Kiến trúc vận hành} & \husttblhdr{Đánh giá thực tế và trở ngại trên TV Box} \\
+    \husttblhdr{Công cụ} & \husttblhdr{Kiến trúc} & \husttblhdr{Đánh giá trên TV Box} \\
     \hline
-    Docker & Dịch vụ nền dockerd và containerd & \textbf{Đo trực tiếp trên TV Box:} dockerd 131 MB, containerd 82 MB, tổng \textbf{213 MB RAM rảnh} ($\sim$12\%), 2--3 tiến trình nền, khởi động \textbf{2,076 giây} \\
+    Docker & Dịch vụ nền dockerd, containerd & \textbf{Đo thật:} \textbf{213 MB RAM rảnh} ($\sim$12\%), trễ \textbf{2,076 s} \\
     \hline
-    Podman & Không dịch vụ nền, gọi runc hoặc crun & Cần cài đặt và duy trì nhiều thành phần phụ trợ như conmon và bộ công cụ mạng \\
+    Podman & Không daemon, gọi runc/crun & Cần nhiều gói phụ trợ (conmon, công cụ mạng) \\
     \hline
-    LXC / LXD & Container hệ thống như HĐH nhỏ & Nặng, không phù hợp để tách riêng từng ứng dụng biên độc lập \\
+    LXC / LXD & Container hệ thống như HĐH nhỏ & Nặng, không hợp để tách từng ứng dụng nhỏ \\
     \hline
-    K3s, MicroK8s & Kubernetes rút gọn & Yêu cầu bộ nhớ và hạ tầng vượt quá khả năng của thiết bị 1,8 GB RAM \\
+    K3s, MicroK8s & Kubernetes rút gọn & Quá tải bộ nhớ và hạ tầng với máy 1,8 GB RAM \\
     \hline
-    runc, crun, youki & Lõi thực thi mức thấp chuẩn OCI & Chỉ tạo hộp cát đơn lẻ, thiếu quản lý image, mạng và vòng đời hoàn chỉnh \\
+    runc, crun, youki & Lõi thực thi mức thấp (OCI) & Chỉ tạo hộp cát, thiếu image, mạng, vòng đời \\
     \hline
-    gVisor, Kata & Nhân giả lập hoặc máy ảo siêu nhỏ & Chi phí bộ nhớ và suy hao hiệu năng lớn trên chip ARM nhúng dưới 2 GB RAM \\
+    gVisor, Kata & Nhân giả lập / máy ảo nhỏ & Tốn RAM và chậm trên chip ARM nhúng \\
     \hline
   \end{tabularx}
-  \vskip0.35em
-  \begin{columns}[T]
-    \begin{column}{0.48\textwidth}
-      \hustcard[hustcrimson]{Khoảng trống hiện có}{Công cụ đầy đủ quá nặng cho TV Box không có Swap; lõi mức thấp lại thiếu quản lý vòng đời, mạng và image.}
+  \vskip1.15em
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.488\textwidth}
+      \begin{tikzpicture}
+        \node[rectangle, draw=hustcrimson!80, fill=hustcrimson!6, rounded corners=2.5pt,
+              text width=\linewidth-16pt, minimum height=2.05cm, align=left, inner sep=7pt, font=\footnotesize] {%
+          {\small\bfseries\color{hustcrimson}Khoảng trống hiện có}\par\vspace{4pt}%
+          Công cụ đầy đủ quá nặng cho TV Box không có Swap; lõi mức thấp lại thiếu quản lý vòng đời, mạng và image.%
+        };
+      \end{tikzpicture}
     \end{column}
-    \begin{column}{0.48\textwidth}
-      \hustcard[teal!80!black]{Hướng giải quyết}{Xây dựng công cụ gọn nhẹ tương đương lõi thực thi nhưng tự chủ hoàn toàn mà không dùng dịch vụ nền.}
+    \begin{column}{0.488\textwidth}
+      \begin{tikzpicture}
+        \node[rectangle, draw=teal!80!black, fill=teal!6, rounded corners=2.5pt,
+              text width=\linewidth-16pt, minimum height=2.05cm, align=left, inner sep=7pt, font=\footnotesize] {%
+          {\small\bfseries\color{teal!80!black}Hướng giải quyết}\par\vspace{4pt}%
+          Xây dựng công cụ gọn nhẹ tương đương lõi thực thi nhưng tự chủ hoàn toàn mà không dùng dịch vụ nền.%
+        };
+      \end{tikzpicture}
     \end{column}
   \end{columns}
 \end{frame}
@@ -565,25 +576,26 @@
 %% Slide II.3: Yeu cau thiet ke chi tiet
 \begin{frame}[t]{Yêu cầu thiết kế chi tiết}
   \footnotesize
-  \renewcommand{\arraystretch}{1.20}
-  \setlength{\extrarowheight}{1.0pt}
-  \begin{tabularx}{\textwidth}{|>{\husttblkey\centering\arraybackslash}m{0.6cm}|>{\raggedright\arraybackslash}m{2.85cm}|>{\raggedright\arraybackslash}m{4.15cm}|X|}
+  \renewcommand{\arraystretch}{1.18}
+  \setlength{\extrarowheight}{0.5pt}
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabularx}{\textwidth}{|>{\husttblkey\centering\arraybackslash}m{0.62cm}|>{\raggedright\arraybackslash}m{2.55cm}|>{\raggedright\arraybackslash}m{4.10cm}|X|}
     \hline
-    \husttblhdr{TT} & \husttblhdr{Yêu cầu thiết kế} & \husttblhdr{Chỉ tiêu định lượng} & \husttblhdr{Giải pháp kỹ thuật đáp ứng} \\
+    \husttblhdr{TT} & \husttblhdr{Yêu cầu thiết kế} & \husttblhdr{Chỉ tiêu cần đạt} & \husttblhdr{Cách giải quyết} \\
     \hline
-    1 & Không dịch vụ nền & Rảnh \textbf{0 MB} RAM, 0 tiến trình, giám sát \textbf{$<$ 1 MB}, 0 rác rò rỉ & Tạo tiến trình giám sát ngắn hạn, tự thu dọn cgroup, mạng, trạng thái khi dừng \\
+    1 & Không dịch vụ nền & Rảnh \textbf{0 MB} RAM, 0 tiến trình; giám sát \textbf{$<$ 1 MB}, không để rác & Mở tiến trình ngắn hạn khi chạy, tự dọn sạch mạng, cgroup và trạng thái khi thoát \\
     \hline
-    2 & Khởi động nhanh & Khởi động lạnh trung vị P50 trên TV Box \textbf{$<$ 500 ms} & Gọi thẳng lời gọi hệ thống tới nhân Linux, bỏ chuỗi dịch vụ trung gian \\
+    2 & Khởi động nhanh & Khởi động lạnh trung vị trên TV Box \textbf{$<$ 500 ms} & Gọi thẳng xuống nhân Linux, bỏ hoàn toàn các tầng dịch vụ trung gian \\
     \hline
-    3 & Cô lập và bảo vệ & 5+1 namespace, UID 0 $\to$ 65534, chặn thoát thư mục gốc & Tách không gian tên, lược bỏ capabilities thừa và cài bộ lọc Seccomp-BPF \\
+    3 & Cô lập và bảo vệ & 5+1 vùng cô lập, hạ quyền root (0 $\to$ 65534), chặn thoát gốc & Tách namespace, tước quyền đặc biệt thừa và lọc lệnh hệ thống nguy hiểm (Seccomp-BPF) \\
     \hline
-    4 & Kiểm soát tài nguyên & Đủ RAM, CPU, PID, băng thông đĩa và hạn mức thư mục & Thực thi qua cây cgroup v2, theo dõi đĩa \texttt{nftw} ở user space, gắn chỉ đọc \\
+    4 & Kiểm soát tài nguyên & Đủ RAM, CPU, số tiến trình, băng thông và dung lượng đĩa & Áp trần qua cgroup v2, tự đếm dung lượng thư mục định kỳ và hỗ trợ gắn chỉ đọc \\
     \hline
-    5 & Gọn nhẹ độc lập & Một tệp thực thi tĩnh \textbf{$<$ 360 KiB (368.640 B)} cho 4 CPU & Viết bằng C11, biên dịch chéo liên kết tĩnh với thư viện \texttt{musl} \\
+    5 & Gọn nhẹ, độc lập & 1 tệp chạy tĩnh \textbf{$<$ 360 KiB} trên 4 loại CPU & Viết bằng C11, đóng gói tĩnh với musl để chép sang máy đích là chạy được ngay \\
     \hline
-    6 & Phần mềm và đa CPU & Hỗ trợ rootfs, OCI SHA-256, chuyển CPU 0 ELF ngoại lai & Hỗ trợ song song Buildroot 1,3--22,2 MB và ảnh OCI, lệnh \texttt{ship} thay thư viện \\
+    6 & Đa nguồn và đa CPU & Dùng rootfs và ảnh OCI (SHA-256); chuyển CPU không giả lập & Hỗ trợ ảnh Buildroot (1,3--22,2 MB) và OCI; lệnh ship tự thay thư viện đúng chip đích \\
     \hline
-    7 & Dễ dùng và chẩn đoán & Đạt toàn bộ kiểm thử giao diện trên phần cứng thật & Tích hợp \texttt{check} gợi ý sửa, Menu, Wizard 7 bước và cú pháp kiểu Docker \\
+    7 & Dễ dùng, dễ sửa lỗi & Qua hết kiểm thử giao diện trên phần cứng thật & Có lệnh check gợi ý cách sửa, Menu, Wizard 7 bước và cú pháp quen thuộc như Docker \\
     \hline
   \end{tabularx}
 \end{frame}
@@ -593,55 +605,59 @@
 %% DI TU DAU VAO DEN NHAN LINUX THAT CHI TIET DE THUYET TRINH)
 %% =====================================================================
 \section{Kiến trúc và thiết kế hệ thống}
-\hustsectionslide{III. KIẾN TRÚC VÀ THIẾT KẾ HỆ THỐNG}
+\hustsectionslide{III. KIẾN TRÚC VÀ\\THIẾT KẾ HỆ THỐNG}
 
 %% Slide III.1: Kien truc tong quat bon tang
 \begin{frame}[t]{Kiến trúc tổng quát bốn tầng của minicontainer}
-  \begin{columns}[T]
-    \begin{column}{0.41\textwidth}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.40\textwidth}
       \footnotesize
-      \vspace{0.1em}
+      \vskip0.20em
       \textbf{Cấu trúc phân tầng từ trên xuống:}
-      \begin{itemize}\setlength{\itemsep}{6pt}
-        \item \textbf{Tầng giao diện:} Tiếp nhận đầu vào từ CLI, Menu ANSI/termios, Wizard, \texttt{check} và cú pháp Docker, quy về một cấu trúc \texttt{struct cfg} thống nhất.
-        \item \textbf{Tầng điều phối:} Điều khiển luồng khởi chạy 3 chặng, quản lý vòng đời không daemon, tương tác sống và đóng gói đa CPU.
-        \item \textbf{Tầng cơ chế:} Trực tiếp cô lập namespace, áp hạn mức cgroup v2, lọc Seccomp-BPF, dựng cầu mạng và quản lý kho OCI.
-        \item \textbf{Nhân Linux:} Thực thi trực tiếp syscall; toàn bộ đóng gói gọn trong \textbf{1 tệp tĩnh musl 309.160--333.760 B (302--326 KiB)}.
+      \begin{itemize}\setlength{\itemsep}{4.5pt}
+        \item \textbf{Tầng giao diện:} Nhận lệnh từ người dùng (CLI, menu, hỏi đáp từng bước, kiểm tra hệ thống, cú pháp Docker) rồi gom về một bộ cấu hình chung.
+        \item \textbf{Tầng điều phối:} Đóng vai trò trung tâm khởi chạy, theo dõi, dừng và dọn container mà không cần dịch vụ nền; đồng thời đóng gói chuyển máy khác CPU.
+        \item \textbf{Tầng cơ chế:} Trực tiếp cô lập (namespace), giới hạn tài nguyên (cgroup v2), chặn lệnh nguy hiểm (Seccomp), nối mạng và quản lý kho ảnh OCI.
+        \item \textbf{Nhân Linux:} Thực thi trực tiếp lời gọi hệ thống. Tất cả gói gọn trong \textbf{1 tệp tĩnh 309--334 KB}.
       \end{itemize}
     \end{column}
-    \begin{column}{0.56\textwidth}
+    \begin{column}{0.58\textwidth}
       \centering
       \begin{tikzpicture}[
         font=\scriptsize,
-        lay/.style={rectangle, draw=hustcrimson, thick, fill=hustcrimson!5, minimum width=7.65cm, minimum height=1.26cm, rounded corners=2pt},
-        lname/.style={font=\scriptsize\bfseries\color{hustcrimson}, anchor=west, text width=1.35cm, align=left},
-        md/.style={rectangle, draw=hustblack!70, fill=white, align=center, minimum height=0.92cm, inner sep=1.5pt, font=\scriptsize, rounded corners=1.5pt},
-        arr/.style={-{Stealth[length=2mm]}, thick, hustcrimson}
+        lay/.style={rectangle, draw=hustcrimson, thick, fill=hustcrimson!5, minimum width=7.95cm, minimum height=1.28cm, rounded corners=2.5pt},
+        lname/.style={font=\scriptsize\bfseries\color{hustcrimson}, anchor=west, text width=1.28cm, align=left},
+        md/.style={rectangle, draw=hustblack!70, fill=white, align=center, minimum height=0.92cm, inner sep=1.5pt, font=\scriptsize, rounded corners=2pt},
+        arr/.style={-{Stealth[length=2.1mm]}, thick, hustcrimson}
       ]
+        %% Tang 1: Giao dien (5 khoi, khe 0.16cm)
         \node[lay] (L1) at (0,0) {};
-        \node[lname] at (-3.72,0) {Giao diện};
-        \node[md, text width=1.10cm] at (-1.80,0) {CLI\\main, cli};
-        \node[md, text width=1.10cm] at (-0.54,0) {Menu\\menu};
-        \node[md, text width=1.00cm] at (0.64,0) {Hỏi đáp\\wizard};
-        \node[md, text width=1.10cm] at (1.82,0) {Kiểm tra\\preflight};
-        \node[md, text width=1.12cm] at (3.06,0) {Docker\\docker};
+        \node[lname] at (-3.82,0) {Giao diện};
+        \node[md, text width=1.08cm] at (-1.86,0) {CLI\\main, cli};
+        \node[md, text width=1.08cm] at (-0.60,0) {Menu\\menu};
+        \node[md, text width=1.08cm] at (0.66,0) {Hỏi đáp\\wizard};
+        \node[md, text width=1.08cm] at (1.92,0) {Kiểm tra\\preflight};
+        \node[md, text width=1.08cm] at (3.20,0) {Docker syntax\\docker};
 
-        \node[lay] (L2) at (0,-1.64) {};
-        \node[lname] at (-3.72,-1.64) {Điều phối};
-        \node[md, text width=1.24cm] at (-1.66,-1.64) {Chạy lõi\\run};
-        \node[md, text width=1.34cm] at (-0.16,-1.64) {Vòng đời\\state, log};
-        \node[md, text width=1.24cm] at (1.34,-1.64) {Tương tác\\exec};
-        \node[md, text width=1.56cm] at (2.92,-1.64) {Chuyển máy\\ship, wheel};
+        %% Tang 2: Dieu phoi (4 khoi, khe 0.21cm)
+        \node[lay] (L2) at (0,-1.68) {};
+        \node[lname] at (-3.82,-1.68) {Điều phối};
+        \node[md, text width=1.34cm] at (-1.73,-1.68) {Chạy lõi\\run};
+        \node[md, text width=1.38cm] at (-0.15,-1.68) {Vòng đời\\state, log};
+        \node[md, text width=1.34cm] at (1.43,-1.68) {Tương tác\\exec};
+        \node[md, text width=1.46cm] at (3.05,-1.68) {Chuyển máy\\ship, wheel};
 
-        \node[lay] (L3) at (0,-3.28) {};
-        \node[lname] at (-3.72,-3.28) {Cơ chế};
-        \node[md, text width=1.30cm] at (-1.78,-3.28) {Cô lập\\ns\_setup, ns};
-        \node[md, text width=1.22cm] at (-0.42,-3.28) {Tài nguyên\\cgv2, disk};
-        \node[md, text width=1.02cm] at (0.80,-3.28) {Bảo vệ\\seccomp};
-        \node[md, text width=0.88cm] at (1.84,-3.28) {Mạng\\bridge};
-        \node[md, text width=1.16cm] at (2.96,-3.28) {Kho OCI\\img, pull};
+        %% Tang 3: Co che (5 khoi tach deu, khe 0.15cm)
+        \node[lay] (L3) at (0,-3.36) {};
+        \node[lname] at (-3.82,-3.36) {Cơ chế};
+        \node[md, text width=1.22cm] at (-1.84,-3.36) {Cô lập\\ns\_setup, ns};
+        \node[md, text width=1.22cm] at (-0.43,-3.36) {Tài nguyên\\cgv2, disk};
+        \node[md, text width=1.02cm] at (0.88,-3.36) {Bảo vệ\\seccomp};
+        \node[md, text width=0.90cm] at (2.03,-3.36) {Mạng\\bridge};
+        \node[md, text width=1.10cm] at (3.22,-3.36) {Kho OCI\\img, pull};
 
-        \node[rectangle, draw=hustblack, thick, fill=hustblack!12, minimum width=7.65cm, minimum height=0.86cm, align=center, rounded corners=2pt, font=\scriptsize\bfseries] (K) at (0,-4.76)
+        %% Tang 4: Nhan Linux
+        \node[rectangle, draw=hustblack, thick, fill=hustblack!12, minimum width=7.95cm, minimum height=0.86cm, align=center, rounded corners=2.5pt, font=\scriptsize\bfseries] (K) at (0,-4.90)
           {Nhân Linux: clone, setns, mount, chroot, cgroupfs, prctl, seccomp, execvp};
 
         \draw[arr] (L1.south) -- (L2.north);
@@ -653,450 +669,495 @@
 \end{frame}
 
 %% Slide III.2: Ban do ma nguon & To chuc module (DUA VAO SLIDE CHINH!)
-\begin{frame}[t]{Tổ chức mã nguồn theo bốn tầng (\texttt{build/src/})}
-  \scriptsize
-  \renewcommand{\arraystretch}{1.24}
-  \setlength{\extrarowheight}{1.0pt}
-  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.15cm}|>{\raggedright\arraybackslash}m{4.45cm}|>{\raggedright\arraybackslash}X|}
+\begin{frame}[t]{Tổ chức mã nguồn theo bốn tầng}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.88}
+  \setlength{\extrarowheight}{1.8pt}
+  \setlength{\tabcolsep}{6pt}
+  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.45cm}|>{\raggedright\arraybackslash}m{4.55cm}|>{\raggedright\arraybackslash}X|}
     \hline
-    \husttblhdr{Tầng kiến trúc} & \husttblhdr{Tệp mã nguồn (27 \texttt{.c} + 5 \texttt{.h})} & \husttblhdr{Trách nhiệm và hàm cốt lõi} \\
+    \husttblhdr{Tầng kiến trúc} & \husttblhdr{Tệp mã nguồn} & \husttblhdr{Nhiệm vụ chính} \\
     \hline
-    1. Giao diện & \texttt{main.c} (465), \texttt{cli.c} (390), \texttt{menu.c} (3.664), \texttt{wizard.c} (492), \texttt{preflight.c} (216), \texttt{docker.c} (300) & Khởi tạo \texttt{umask(022)}, \texttt{needs\_root()} (10 lệnh), Menu ANSI/termios, cài gói \texttt{ui\_pkg\_record()}, kiểm tra 11 mục \texttt{check}, dịch \texttt{docker run} \\
+    1. Giao diện & main.c, cli.c, menu.c, wizard.c, preflight.c, docker.c & Nhận lệnh từ người dùng, hiển thị Menu chọn và hỏi đáp từng bước, kiểm tra máy trước khi chạy, dịch cú pháp kiểu Docker \\
     \hline
-    2. Điều phối & \texttt{run.c} (882), \texttt{state.c} (1.243), \texttt{log.c} (410), \texttt{exec.c} (622), \texttt{ship.c} (1.524), \texttt{shipwheel.c} (539), \texttt{multiarch.c} (222), \texttt{delta.c} (407) & Kiểm tra \texttt{o+x} (\texttt{rootfs\_reachable}), chờ \texttt{pidfd\_open}+\texttt{epoll}, dọn 17 tệp state (\texttt{state\_unlink\_all}), lọc \texttt{apk info -q -R}, \texttt{image-ref}, tải wheel \\
+    2. Điều phối & run.c, state.c, log.c, exec.c, ship.c, shipwheel.c, multiarch.c, delta.c & Khởi chạy và theo dõi container, ghi log, thực thi lệnh bên trong, dọn sạch trạng thái khi thoát, đóng gói chuyển máy khác CPU \\
     \hline
-    3. Cơ chế nhân & \texttt{ns.c} (196), \texttt{namespace\_setup.c} (1.102), \texttt{cgroup\_v2.c} (256), \texttt{disk.c} (274), \texttt{seccomp.c} (1.242), \texttt{bridge.c} (624) & \texttt{child\_fn()}, \texttt{userns\_map()}, \texttt{run\_init()}, \texttt{namespace\_child\_setup()}, \texttt{ro\_setup()}, đếm đĩa \texttt{nftw()}, bảng \texttt{sc\_names[310]}, cầu \texttt{mcbr0} \\
+    3. Cơ chế nhân & ns.c, namespace\_setup.c, cgroup\_v2.c, disk.c, seccomp.c, bridge.c & Cô lập không gian tên (namespace), đặt giới hạn CPU/RAM/PID qua cgroup v2, đếm dung lượng đĩa, lọc lệnh nguy hiểm, tạo mạng cầu nối \\
     \hline
-    4. Kho OCI \& lõi & \texttt{img.c} (616), \texttt{pull.c} (483), \texttt{registry.c} (604), \texttt{layer.c} (166), \texttt{build.c} (904), \texttt{common.c} (380), \texttt{json.c} (112) & Tải lớp SHA-256, chống Zip Bomb (200k mục / 4 GiB), dựng Dockerfile (FNV-1a), \texttt{pid\_running()} kiểm trạng thái \texttt{Z}, bộ đọc \texttt{jsmn.h} \\
+    4. Kho ảnh \& lõi & img.c, pull.c, registry.c, layer.c, build.c, common.c, json.c & Tải và kiểm tra ảnh OCI (SHA-256), dựng ảnh từ Dockerfile, xử lý JSON và hàm dùng chung \\
     \hline
   \end{tabularx}
-  \vskip0.42em
-  \hustcard[hustnavy]{Quy mô mã nguồn thuần C11 (đo bằng \texttt{wc -l}, 25/12/2026)}{
-    Tổng cộng \textbf{18.335 dòng} trong 27 tệp \texttt{.c} và \textbf{871 dòng} trong 5 tệp \texttt{.h} (\textbf{19.206 dòng}); không dùng \texttt{libseccomp}, không dùng \texttt{ncurses}, gọi trực tiếp công cụ chuẩn (\texttt{curl}, \texttt{tar}, \texttt{ip}, \texttt{iptables}) theo mảng tham số cố định để chống chèn lệnh shell.
-  }
 \end{frame}
 
 %% Slide III.3: Tang giao dien (1/3) - Dau vao, CLI, Kiem tra may & Quyen
-\begin{frame}[t]{Tầng giao diện (1/3): Tiếp nhận đầu vào, CLI và kiểm tra máy}
+\begin{frame}[t]{Tầng giao diện: Tiếp nhận đầu vào, CLI và kiểm tra máy}
   \begin{columns}[T]
-    \begin{column}{0.47\textwidth}
-      \footnotesize
-      \textbf{Luồng xử lý ngay từ đầu vào người dùng:}
-      \begin{itemize}\setlength{\itemsep}{5pt}
-        \item \textbf{1. Khởi tạo an toàn (\texttt{main.c}):} Đặt \texttt{umask(022)} để tệp tạo dưới \texttt{sudo} giữ quyền đọc chuẩn; bật \texttt{PR\_SET\_CHILD\_SUBREAPER}; kiểm tra \texttt{needs\_root()} cho đúng 10 lệnh cần quyền và in lại nguyên lệnh kèm \texttt{sudo} nếu thiếu.
-        \item \textbf{2. Phân luồng \& sửa lỗi gõ nhầm:} Gom 4 nhóm lệnh (khởi đầu, container, image, ship/check); dùng Damerau-Levenshtein gợi ý khi gõ sai (\texttt{sotp} $\to$ \texttt{stop}).
-        \item \textbf{3. Dịch cú pháp Docker:} Chuyển thẳng \texttt{docker run} sang \texttt{struct cfg} chung, hỗ trợ xem trước \texttt{--dry-run}, từ chối rõ cờ chưa hỗ trợ.
-        \item \textbf{4. Kiểm tra 11 điều kiện (\texttt{check}):} Rà CPU, nhân $\ge$ 5.0, cgroup v2, userns, overlayfs, xattr, root, iptables, curl, RAM, đĩa kèm dòng lệnh khắc phục.
-      \end{itemize}
+    \begin{column}{0.46\textwidth}
+      \begin{minipage}[t][6.25cm][s]{\linewidth}
+        \footnotesize
+        \textbf{Cách chương trình xử lý khi bạn gõ lệnh:}
+        \vskip0.65em
+        \begin{itemize}\setlength{\itemsep}{14.5pt}
+          \item \textbf{1. Khởi tạo an toàn:} Giữ quyền đọc bình thường cho tệp mới tạo, dọn tiến trình con bị mồ côi, và nhắc thêm sudo nếu thiếu quyền.
+          \item \textbf{2. Gom lệnh \& gợi ý sửa lỗi:} Chia lệnh thành 4 nhóm dễ tìm; gõ sai sẽ tự gợi ý lệnh gần đúng (sotp $\to$ stop).
+          \item \textbf{3. Hỗ trợ cú pháp Docker:} Nhận quen tay lệnh kiểu docker run, cho xem trước (--dry-run) và báo rõ tuỳ chọn chưa hỗ trợ.
+          \item \textbf{4. Kiểm tra máy trước khi chạy:} Rà 11 điều kiện (CPU, nhân Linux, giới hạn tài nguyên, mạng, RAM, ổ đĩa) kèm cách sửa nếu thiếu.
+        \end{itemize}
+        \vfill
+      \end{minipage}
     \end{column}
-    \begin{column}{0.50\textwidth}
-      \centering
-      \setlength{\fboxsep}{2pt}
-      \fbox{\includegraphics[width=0.98\linewidth, height=5.05cm, keepaspectratio]{ui_cli_check.png}}
-      \par\vspace{0.25em}
-      {\scriptsize Minh hoạ 3 bước: gợi ý sửa lỗi gõ nhầm, dịch lệnh Docker và kiểm tra 11 điều kiện hệ thống}
+    \begin{column}{0.51\textwidth}
+      \begin{minipage}[t][6.25cm][s]{\linewidth}
+        \centering
+        \setlength{\fboxsep}{2pt}
+        \fbox{\includegraphics[width=0.98\linewidth, height=5.58cm, keepaspectratio]{ui_cli_check.png}}
+        \vfill
+        {\scriptsize Gợi ý sửa lỗi gõ nhầm, xem trước lệnh Docker và kiểm tra máy}
+      \end{minipage}
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide III.4: Tang giao dien (2/3) - Menu, Wizard va Danh muc
-\begin{frame}[t]{Tầng giao diện (2/3): Menu toàn màn hình, Wizard và danh mục}
+\begin{frame}[t]{Tầng giao diện: Menu toàn màn hình, Wizard và danh mục}
   \begin{columns}[T]
     \begin{column}{0.32\textwidth}
-      \footnotesize
-      \textbf{Ba lối thao tác không cần nhớ cờ lệnh:}
-      \begin{itemize}\setlength{\itemsep}{2.5pt}
-        \item \textbf{1. Setup \& Menu chính:} Lệnh \texttt{setup} kiểm tra máy, ghi mặc định và mở Menu phím mũi tên bằng \texttt{termios} + ANSI (không dùng \texttt{ncurses}, tự thoát nếu thiếu TTY).
-        \item \textbf{2. Tạo container \& Wizard 7 bước:} Chọn image, tên, RAM, CPU, mạng, cổng, thư mục gắn kết, chế độ chạy nền trực tiếp trên biểu mẫu hoặc hỏi đáp.
-        \item \textbf{3. Danh mục 16 ứng dụng (\texttt{apps.json}):} Chia 5 nhóm kèm gợi ý RAM cho TV Box; sau mỗi thao tác luôn in lại câu lệnh tương ứng.
-      \end{itemize}
+      \begin{minipage}[t][6.25cm][s]{\linewidth}
+        \footnotesize
+        \textbf{Ba cách dùng không cần nhớ lệnh:}
+        \vskip0.75em
+        \begin{itemize}\setlength{\itemsep}{18pt}
+          \item \textbf{1. Menu phím mũi tên:} Chỉ cần phím mũi tên và Enter để thao tác; tự thoát nếu không có màn hình tương tác.
+          \item \textbf{2. Tạo container từng bước:} Điền biểu mẫu hoặc trả lời 7 câu hỏi ngắn (ảnh, tên, RAM, CPU, mạng, cổng, thư mục, chạy nền).
+          \item \textbf{3. Danh mục 16 ứng dụng:} Chia 5 nhóm kèm RAM gợi ý cho TV Box; sau mỗi thao tác đều in lại câu lệnh tương đương.
+        \end{itemize}
+        \vfill
+      \end{minipage}
     \end{column}
     \begin{column}{0.66\textwidth}
-      \centering
-      \vspace*{-0.12cm}
-      \begin{tikzpicture}[
-        shot/.style={inner sep=1pt, draw=hustblack, thick, fill=white},
-        lbl/.style={font=\scriptsize, text=hustblack, align=center, inner sep=1pt}
-      ]
-        \node[shot] (i1) at (-2.38, 0) {\includegraphics[height=2.58cm, keepaspectratio]{ui_menu_main.png}};
-        \node[shot] (i2) at ( 2.38, 0) {\includegraphics[height=2.58cm, keepaspectratio]{ui_menu_create.png}};
-        \node[lbl, below=1.5pt of i1] (c1) {1. Màn hình Menu chính};
-        \node[lbl, below=1.5pt of i2] (c2) {2. Biểu mẫu tạo container};
+      \begin{minipage}[t][6.25cm][s]{\linewidth}
+        \centering
+        \begin{tikzpicture}[
+          shot/.style={inner sep=1pt, draw=hustblack, thick, fill=white},
+          lbl/.style={font=\scriptsize, text=hustblack, align=center, inner sep=1pt}
+        ]
+          \node[shot] (i1) at (-2.42, 0) {\includegraphics[height=2.70cm, keepaspectratio]{ui_menu_main.png}};
+          \node[shot] (i2) at ( 2.42, 0) {\includegraphics[height=2.70cm, keepaspectratio]{ui_menu_create.png}};
+          \node[lbl, below=2.5pt of i1] (c1) {1. Menu chính};
+          \node[lbl, below=2.5pt of i2] (c2) {2. Tạo container};
 
-        \node[shot, anchor=north east] (i3) at ([yshift=-0.03cm] i2.south east |- c2.south)
-          {\includegraphics[height=2.64cm, keepaspectratio]{ui_menu_catalog.png}};
-        \node[lbl, align=right, left=8pt of i3] (c3)
-          {3. Danh mục 16 ứng dụng\\chia 5 nhóm kèm gợi ý RAM};
-        \draw[-{Stealth[length=2mm]}, thick, hustcrimson] (c3.east) -- (i3.west);
-      \end{tikzpicture}
+          \node[shot, anchor=north east] (i3) at ([yshift=-0.12cm] i2.south east |- c2.south)
+            {\includegraphics[height=2.78cm, keepaspectratio]{ui_menu_catalog.png}};
+          \node[lbl, align=right, left=14pt of i3] (c3)
+            {3. Danh mục 16 ứng dụng};
+          \draw[-{Stealth[length=2mm]}, thick, hustcrimson] ([xshift=2pt]c3.east) -- (i3.west);
+        \end{tikzpicture}
+        \vfill
+      \end{minipage}
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide III.5: Tang giao dien (3/3) - Workspace /app, Quyen truy cap & Cai goi tu Menu
-\begin{frame}[t]{Tầng giao diện (3/3): Workspace /app, chẩn đoán quyền và cài gói}
+\begin{frame}[t]{Tầng giao diện: Workspace, chẩn đoán quyền và cài gói}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
-      \hustcard[hustnavy]{1. Vùng làm việc mặc định \texttt{/app} \& quyền \texttt{o+x}}{
-        \begin{itemize}\setlength{\itemsep}{2.5pt}
-          \item Không bật \texttt{--read-only}: phía cha tạo sẵn \texttt{/app} (\texttt{0755}, chủ \texttt{65534:65534}) trước \texttt{clone()}; \texttt{shell}/\texttt{enter} tự động \texttt{cd /app}.
-          \item Bật \texttt{--read-only}: giữ 4 \texttt{tmpfs} ghi được (\texttt{/tmp}, \texttt{/run}, \texttt{/var/log}, \texttt{/dev/shm}) và báo rõ nơi ghi được.
-          \item Trước \texttt{clone()}, \texttt{rootfs\_reachable()} kiểm tra bit \texttt{o+x} trên toàn đường dẫn; nếu thiếu thì chỉ rõ thư mục và in lệnh \texttt{sudo chmod o+x <thư mục>}.
-        \end{itemize}
-      }
-      \vskip0.35em
-      \hustanalogy{Vì sao 10 lệnh bắt buộc \texttt{sudo}?}{
-        Cần quyền root máy chủ để ghi \texttt{/sys/fs/cgroup}, dựng cầu mạng \texttt{mcbr0}/\texttt{iptables} và gắn kết. 10 lệnh (\texttt{run, start, restart, stop, rm, shell, enter, exec, cp, build}) báo rõ \texttt{needs root}; lệnh xem như \texttt{ps}, \texttt{--help} chạy thường.
-      }
+      \begin{minipage}[t][6.25cm][s]{\linewidth}
+        \hustcard[hustnavy]{1. Thư mục làm việc và quyền truy cập}{
+          \vspace{2pt}
+          \begin{itemize}\setlength{\itemsep}{12pt}
+            \item Mặc định tạo sẵn /app để mở vào làm việc ngay.
+            \item Bật chế độ chỉ đọc vẫn giữ 4 thư mục tạm để ghi tệp.
+            \item Kiểm tra quyền đi qua thư mục trước khi chạy; thiếu thì chỉ đúng chỗ cần sửa.
+          \end{itemize}
+          \vspace{5pt}
+        }
+        \vfill
+        \hustanalogy{Vì sao cần quyền sudo?}{
+          \vspace{2pt}
+          Chỉ 10 lệnh thay đổi hệ thống (chạy, dừng, xoá, dựng ảnh...) cần sudo để điều khiển tài nguyên và mạng; lệnh xem vẫn chạy bình thường.
+          \vspace{3pt}
+        }
+      \end{minipage}
     \end{column}
     \begin{column}{0.49\textwidth}
-      \footnotesize
-      \textbf{2. Luồng cài gói trực tiếp từ Menu (\texttt{Actions $\to$ Install packages}):}
-      \vskip0.22em
-      \centering
-      \begin{tikzpicture}[
-        b1/.style={rectangle, draw=hustnavy, fill=hustnavy!8, align=center, text width=5.95cm, minimum height=0.56cm, font=\scriptsize, rounded corners=2pt, inner sep=2.5pt},
-        b2/.style={rectangle, draw=hustamber!90!black, fill=hustamber!12, align=center, text width=5.95cm, minimum height=0.56cm, font=\scriptsize, rounded corners=2pt, inner sep=2.5pt},
-        ok/.style={rectangle, draw=teal!80!black, fill=teal!12, align=center, text width=5.95cm, minimum height=0.62cm, font=\scriptsize, rounded corners=2pt, inner sep=2.5pt},
-        arr/.style={-{Stealth[length=1.8mm]}, thick, hustblack}
-      ]
-        \node[b1] (p1) at (0,0) {\textbf{1. Kiểm tra tên gói:} chỉ cho chữ, số, \texttt{.\_+-=:/} (không qua shell)};
-        \node[b1] (p2) at (0,-0.96) {\textbf{2. Dò trình quản lý \& DNS:} \texttt{/sbin/apk} hay \texttt{apt-get}, chép \texttt{resolv.conf}};
-        \node[b2] (p3) at (0,-1.92) {\textbf{3. Cài trong \texttt{chroot}:} \texttt{apk add --no-cache} / \texttt{apt-get install -y}};
-        \node[ok] (p4) at (0,-2.90) {\textbf{4. Ghi lại để tái tạo:} \texttt{packages} + \texttt{Dockerfile} trong thư mục state};
-        \draw[arr] (p1) -- (p2); \draw[arr] (p2) -- (p3); \draw[arr] (p3) -- (p4);
-      \end{tikzpicture}
-      \vskip0.22em
-      \hustcard[teal!80!black]{Liên kết với chuyển máy đa CPU}{
-        Hai tệp \texttt{packages} và \texttt{Dockerfile} đi kèm gói \texttt{ship} giúp máy nhận khác CPU tự cài lại đúng phiên bản gói native (ví dụ \texttt{nano 7.2} bản \texttt{aarch64} trên TV Box).
-      }
+      \begin{minipage}[t][6.25cm][s]{\linewidth}
+        \footnotesize
+        \textbf{2. Cài thêm gói phần mềm từ Menu:}
+        \vskip0.55em
+        \centering
+        \begin{tikzpicture}[
+          b1/.style={rectangle, draw=hustnavy, fill=hustnavy!8, align=center, text width=6.45cm, minimum height=0.76cm, font=\scriptsize, rounded corners=2pt, inner sep=3pt},
+          b2/.style={rectangle, draw=hustamber!90!black, fill=hustamber!12, align=center, text width=6.45cm, minimum height=0.76cm, font=\scriptsize, rounded corners=2pt, inner sep=3pt},
+          ok/.style={rectangle, draw=teal!80!black, fill=teal!12, align=center, text width=6.45cm, minimum height=0.76cm, font=\scriptsize, rounded corners=2pt, inner sep=3pt},
+          arr/.style={-{Stealth[length=1.8mm]}, thick, hustblack}
+        ]
+          \node[b1] (p1) at (0,0) {\textbf{1. Kiểm tra tên gói:} Chỉ nhận ký tự hợp lệ};
+          \node[b1] (p2) at (0,-1.08) {\textbf{2. Chuẩn bị cài:} Tự nhận công cụ gói và mạng};
+          \node[b2] (p3) at (0,-2.16) {\textbf{3. Cài vào container:} Tải và cài trực tiếp bên trong};
+          \node[ok] (p4) at (0,-3.24) {\textbf{4. Lưu danh sách:} Ghi lại để tái tạo khi đổi máy};
+          \draw[arr] (p1) -- (p2); \draw[arr] (p2) -- (p3); \draw[arr] (p3) -- (p4);
+        \end{tikzpicture}
+        \vfill
+        \raggedright
+        \hustcard[teal!80!black]{Hữu ích khi chuyển sang máy khác CPU}{
+          \vspace{2pt}
+          Máy nhận dựa vào danh sách đã lưu để tự cài lại đúng phiên bản gói cho loại chip của nó.
+          \vspace{3pt}
+        }
+      \end{minipage}
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide III.6: Tang dieu phoi (1/4) - Chang 1 va Chang 2
-\begin{frame}[t]{Tầng điều phối (1/4): Luồng khởi chạy --- Chặng 1 và Chặng 2}
+\begin{frame}[t]{Tầng điều phối: Luồng khởi chạy --- Chặng 1 và Chặng 2}
   \begin{columns}[T]
     \begin{column}{0.39\textwidth}
-      \scriptsize
-      \textbf{Chặng 1 -- Chuẩn bị ở tiến trình cha:}
-      \begin{itemize}\setlength{\itemsep}{2.5pt}
-        \item Kiểm tra root, quyền \texttt{o+x}, đọc đầu tệp ELF khớp CPU, tạo sẵn \texttt{/proc}, \texttt{/dev}, \texttt{/app} và dựng cgroup v2.
-        \item Tạo cặp \emph{ordinary pipe} \texttt{ready}, \texttt{go} rồi gọi \texttt{clone} tách 6 namespace.
-      \end{itemize}
-      \vskip0.38em
-      \textbf{Chặng 2 -- Đồng bộ và vận hành:}
-      \begin{itemize}\setlength{\itemsep}{2.5pt}
-        \item Con báo \texttt{ready} rồi ngủ chờ \texttt{go}; cha ghi \texttt{setgroups=deny}, \texttt{uid\_map} $0\!\to\!65534$, \texttt{cgroup.procs} và dựng \texttt{veth}/NAT.
-        \item Cha gửi \texttt{go} mở khoá chính xác không cần \texttt{sleep} hay vòng lặp chờ.
-        \item \textbf{Chạy trực tiếp:} Đợi qua \texttt{pidfd\_open}/\texttt{epoll}, bắt \texttt{Ctrl-C} an toàn (chỉ đặt cờ), giám sát đĩa 1 s, sức khoẻ 5 s rồi dọn.
-        \item \textbf{Chạy nền:} Lưu state, tách log JSON rồi cha thoát ngay.
-      \end{itemize}
+      \begin{minipage}[t][6.25cm][s]{\linewidth}
+        \scriptsize
+        \textbf{Chặng 1 --- Chuẩn bị ở tiến trình cha:}
+        \vskip0.30em
+        \begin{itemize}\setlength{\itemsep}{5pt}
+          \item Kiểm tra quyền root, quyền thư mục, CPU tệp chạy; tạo sẵn thư mục và khung giới hạn tài nguyên.
+          \item Tạo 2 ống báo tin (sẵn sàng / bắt đầu) rồi tách tiến trình con vào 6 vùng cô lập.
+        \end{itemize}
+        \vskip0.55em
+        \textbf{Chặng 2 --- Đồng bộ và theo dõi:}
+        \vskip0.30em
+        \begin{itemize}\setlength{\itemsep}{5pt}
+          \item Con báo sẵn sàng rồi chờ; cha gán quyền người dùng, giới hạn CPU/RAM và nối mạng ảo.
+          \item Cha gửi tín hiệu mở khoá chính xác.
+          \item \textbf{Chạy trực tiếp:} Đợi con kết thúc, bắt Ctrl-C an toàn, kiểm tra đĩa 1 s, sức khoẻ 5 s rồi dọn.
+          \item \textbf{Chạy nền:} Lưu trạng thái, tách luồng ghi nhật ký rồi cha thoát ngay.
+        \end{itemize}
+        \vfill
+      \end{minipage}
     \end{column}
     \begin{column}{0.58\textwidth}
-      \centering
-      \begin{tikzpicture}[
-        actor/.style={rectangle, draw=hustnavy, fill=hustnavy!10, minimum width=2.15cm, minimum height=0.56cm, font=\scriptsize\bfseries, align=center, rounded corners=1.5pt},
-        ker/.style={rectangle, draw=hustamber!90!black, fill=hustamber!15, minimum width=2.05cm, minimum height=0.56cm, font=\scriptsize\bfseries, align=center, rounded corners=1.5pt},
-        chd/.style={rectangle, draw=teal!80!black, fill=teal!10, minimum width=2.15cm, minimum height=0.56cm, font=\scriptsize\bfseries, align=center, rounded corners=1.5pt},
-        msg/.style={-{Stealth[length=2mm]}, semithick}
-      ]
-        \fill[hustnavy!5, rounded corners=2pt] (-1.3,-0.46) rectangle (6.95,-1.78);
-        \node[anchor=north west, font=\scriptsize\bfseries\color{hustnavy}] at (-1.22,-0.48) {CHẶNG 1};
-        \fill[hustcrimson!5, rounded corners=2pt] (-1.3,-1.90) rectangle (6.95,-5.18);
-        \node[anchor=north west, font=\scriptsize\bfseries\color{hustcrimson}] at (-1.22,-1.92) {CHẶNG 2};
+      \begin{minipage}[t][6.25cm][s]{\linewidth}
+        \centering
+        \begin{tikzpicture}[
+          actor/.style={rectangle, draw=hustnavy, fill=hustnavy!10, minimum width=2.15cm, minimum height=0.58cm, font=\scriptsize\bfseries, align=center, rounded corners=2pt},
+          ker/.style={rectangle, draw=hustamber!90!black, fill=hustamber!15, minimum width=2.05cm, minimum height=0.58cm, font=\scriptsize\bfseries, align=center, rounded corners=2pt},
+          chd/.style={rectangle, draw=teal!80!black, fill=teal!10, minimum width=2.15cm, minimum height=0.58cm, font=\scriptsize\bfseries, align=center, rounded corners=2pt},
+          msg/.style={-{Stealth[length=2mm]}, semithick}
+        ]
+          \fill[hustnavy!5, rounded corners=2.5pt] (-1.65,-0.52) rectangle (6.95,-1.92);
+          \node[anchor=north west, font=\scriptsize\bfseries\color{hustnavy}] at (-1.55,-0.60) {CHẶNG 1};
+          \fill[hustcrimson!5, rounded corners=2.5pt] (-1.65,-2.08) rectangle (6.95,-5.58);
+          \node[anchor=north west, font=\scriptsize\bfseries\color{hustcrimson}] at (-1.55,-2.16) {CHẶNG 2};
 
-        \node[actor] (P) at (0,0) {Tiến trình cha};
-        \node[ker] (K) at (2.85,0) {Nhân Linux};
-        \node[chd] (C) at (5.7,0) {Tiến trình con};
+          \node[actor] (P) at (0,0) {Tiến trình cha};
+          \node[ker] (K) at (2.85,0) {Nhân Linux};
+          \node[chd] (C) at (5.7,0) {Tiến trình con};
 
-        \draw[dashed, hustgray] (P.south) -- (0,-5.08);
-        \draw[dashed, hustgray] (K.south) -- (2.85,-5.08);
-        \draw[dashed, hustgray] (C.south) -- (5.7,-5.08);
+          \draw[dashed, hustgray] (P.south) -- (0,-5.45);
+          \draw[dashed, hustgray] (K.south) -- (2.85,-5.45);
+          \draw[dashed, hustgray] (C.south) -- (5.7,-5.45);
 
-        \draw[msg] (0,-0.90) -- node[above, font=\scriptsize] {1. Tạo cgroup v2 \& 2 ống} (2.85,-0.90);
-        \draw[msg] (0,-1.52) -- node[above, font=\scriptsize] {2. Gọi \texttt{clone} tách 6 namespace} (5.7,-1.52);
+          \draw[msg] (0,-1.02) -- node[above, font=\scriptsize, fill=hustnavy!5, inner sep=1pt] {1. Tạo giới hạn \& 2 ống} (2.85,-1.02);
+          \draw[msg] (0,-1.64) -- node[above, font=\scriptsize, fill=hustnavy!5, inner sep=1pt] {2. Tách con (6 vùng cô lập)} (5.7,-1.64);
 
-        \draw[msg, dashed, teal!80!black] (5.7,-2.32) -- node[above, font=\scriptsize] {3. Ghi \texttt{ready}, ngủ chờ \texttt{go}} (0,-2.32);
-        \draw[msg] (0,-2.90) -- node[above, font=\scriptsize] {4. \texttt{uid\_map}, \texttt{cgroup.procs}} (2.85,-2.90);
-        \draw[msg] (0,-3.46) -- node[above, font=\scriptsize] {5. Dựng \texttt{veth} \& NAT} (2.85,-3.46);
-        \draw[msg, hustcrimson] (0,-4.02) -- node[above, font=\scriptsize] {6. Gửi xác nhận mở khoá qua \texttt{go}} (5.7,-4.02);
+          \draw[msg, dashed, teal!80!black] (5.7,-2.52) -- node[above, font=\scriptsize, fill=hustcrimson!5, inner sep=1pt] {3. Báo sẵn sàng, chờ mở khoá} (0,-2.52);
+          \draw[msg] (0,-3.18) -- node[above, font=\scriptsize, fill=hustcrimson!5, inner sep=1pt] {4. Gán quyền \& giới hạn} (2.85,-3.18);
+          \draw[msg] (0,-3.84) -- node[above, font=\scriptsize, fill=hustcrimson!5, inner sep=1pt] {5. Nối mạng ảo \& mở cổng} (2.85,-3.84);
+          \draw[msg, hustcrimson] (0,-4.50) -- node[above, font=\scriptsize, fill=hustcrimson!5, inner sep=1pt] {6. Gửi tín hiệu bắt đầu} (5.7,-4.50);
 
-        \node[draw=hustnavy, fill=white, font=\scriptsize, align=center, text width=2.45cm, rounded corners=1.5pt] at (0,-4.70)
-          {Chờ trực tiếp hoặc\\lưu state rồi thoát};
-        \node[draw=teal!80!black, fill=white, font=\scriptsize, align=center, text width=2.40cm, rounded corners=1.5pt] at (5.7,-4.70)
-          {Chặng 3: thiết lập\\rồi \texttt{execvp}};
-      \end{tikzpicture}
+          \node[draw=hustnavy, fill=white, font=\scriptsize, align=center, text width=2.45cm, minimum height=0.68cm, rounded corners=2pt] at (0,-5.14)
+            {Chờ trực tiếp hoặc\\lưu trạng thái rồi thoát};
+          \node[draw=teal!80!black, fill=white, font=\scriptsize, align=center, text width=2.40cm, minimum height=0.68cm, rounded corners=2pt] at (5.7,-5.14)
+            {Chặng 3: tự thiết lập\\rồi chạy ứng dụng};
+        \end{tikzpicture}
+        \vfill
+      \end{minipage}
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide III.7: Tang dieu phoi (2/4) - Chang 3 trong tien trinh con
-\begin{frame}[t]{Tầng điều phối (2/4): Chặng 3 --- 10 bước trong tiến trình con}
+\begin{frame}[t]{Tầng điều phối: Chặng 3 --- 10 bước trong tiến trình con}
   \centering
   \begin{tikzpicture}[
-    p1/.style={rectangle, draw=hustnavy, fill=hustnavy!8, text width=2.50cm, minimum height=0.82cm, align=center, font=\scriptsize, rounded corners=2pt, inner sep=2pt},
-    p2/.style={rectangle, draw=hustamber!90!black, fill=hustamber!12, text width=2.50cm, minimum height=0.82cm, align=center, font=\scriptsize, rounded corners=2pt, inner sep=2pt},
-    p3/.style={rectangle, draw=hustcrimson, fill=hustcrimson!10, text width=2.50cm, minimum height=0.82cm, align=center, font=\scriptsize, rounded corners=2pt, inner sep=2pt},
-    ok/.style={rectangle, draw=teal!80!black, fill=teal!12, text width=2.50cm, minimum height=0.82cm, align=center, font=\scriptsize\bfseries, rounded corners=2pt, inner sep=2pt},
+    p1/.style={rectangle, draw=hustnavy, fill=hustnavy!8, text width=2.50cm, minimum height=0.80cm, align=center, font=\scriptsize, rounded corners=2pt, inner sep=2pt},
+    p2/.style={rectangle, draw=hustamber!90!black, fill=hustamber!12, text width=2.50cm, minimum height=0.80cm, align=center, font=\scriptsize, rounded corners=2pt, inner sep=2pt},
+    p3/.style={rectangle, draw=hustcrimson, fill=hustcrimson!10, text width=2.50cm, minimum height=0.80cm, align=center, font=\scriptsize, rounded corners=2pt, inner sep=2pt},
+    ok/.style={rectangle, draw=teal!80!black, fill=teal!12, text width=2.50cm, minimum height=0.80cm, align=center, font=\scriptsize\bfseries, rounded corners=2pt, inner sep=2pt},
     arr/.style={-{Stealth[length=1.8mm]}, thick, hustblack}
   ]
-    \node[p1] (s1) at (0,0) {\textbf{1. Mạng \& env}\\\texttt{ioctl}/\texttt{lo}, \texttt{env}, \texttt{setsid}};
-    \node[p1] (s2) at (2.88,0) {\textbf{2. Định danh 0}\\\texttt{setgid/setuid(0)}};
-    \node[p1] (s3) at (5.76,0) {\textbf{3. Private \& /dev}\\\texttt{MS\_PRIVATE}, tmpfs};
-    \node[p1] (s4) at (8.64,0) {\textbf{4. Bind \& chroot}\\Gắn host rồi đổi gốc};
-    \node[p2] (s5) at (11.52,0) {\textbf{5. DNS \& /proc}\\Gắn \texttt{hosts}, \texttt{procfs}};
+    \node[p1] (s1) at (0,0) {\textbf{1. Mạng \& biến}\\Bật mạng nội bộ, phiên mới};
+    \node[p1] (s2) at (2.88,0) {\textbf{2. Định danh 0}\\Đóng vai quản trị ảo};
+    \node[p1] (s3) at (5.76,0) {\textbf{3. Tách gốc \& /dev}\\Gắn thiết bị tối thiểu};
+    \node[p1] (s4) at (8.64,0) {\textbf{4. Nối ổ \& đổi gốc}\\Đưa vào thư mục riêng};
+    \node[p2] (s5) at (11.52,0) {\textbf{5. Tên miền \& /proc}\\Danh sách tiến trình};
 
-    \node[p2] (s6) at (0,-1.24) {\textbf{6. Khoá chỉ đọc}\\RO / syscall 442};
-    \node[p2] (s7) at (2.88,-1.24) {\textbf{7. WORKDIR, rlimit}\\Thư mục chạy, trần};
-    \node[p3] (s8) at (5.76,-1.24) {\textbf{8. Tước quyền}\\Giữ 2 cap mạng};
-    \node[p3] (s9) at (8.64,-1.24) {\textbf{9. Seccomp-BPF}\\\texttt{NO\_NEW\_PRIVS}+lọc};
-    \node[ok] (s10) at (11.52,-1.24) {\textbf{10. Thực thi}\\\texttt{execvp} / \texttt{--init}};
+    \node[p2] (s6) at (0,-1.22) {\textbf{6. Khoá chỉ đọc}\\Ngăn sửa hệ thống};
+    \node[p2] (s7) at (2.88,-1.22) {\textbf{7. Thư mục \& trần}\\Đặt nơi chạy, hạn mức};
+    \node[p3] (s8) at (5.76,-1.22) {\textbf{8. Giảm quyền}\\Chỉ giữ quyền mạng};
+    \node[p3] (s9) at (8.64,-1.22) {\textbf{9. Chặn lệnh lạ}\\Bật bộ lọc bảo vệ};
+    \node[ok] (s10) at (11.52,-1.22) {\textbf{10. Chạy ứng dụng}\\Khởi động lệnh chính};
 
     \draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (s4); \draw[arr] (s4) -- (s5);
-    \draw[arr] (s5.south) -- +(0,-0.18) -| (s6.north);
+    \draw[arr] (s5.south) -- +(0,-0.20) -| (s6.north);
     \draw[arr] (s6) -- (s7); \draw[arr] (s7) -- (s8); \draw[arr] (s8) -- (s9); \draw[arr] (s9) -- (s10);
   \end{tikzpicture}
-  \vskip0.30em
+  \vskip0.55em
   \footnotesize
-  \renewcommand{\arraystretch}{1.12}
-  \setlength{\extrarowheight}{0.4pt}
-  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.55cm}|>{\raggedright\arraybackslash}m{4.75cm}|X|}
+  \renewcommand{\arraystretch}{1.32}
+  \setlength{\extrarowheight}{0.8pt}
+  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.65cm}|>{\raggedright\arraybackslash}m{5.00cm}|X|}
     \hline
-    \husttblhdr{Pha thiết lập} & \husttblhdr{Nội dung (theo \texttt{ns.c}, \texttt{namespace\_setup.c})} & \husttblhdr{Lý do bắt buộc giữ đúng thứ tự} \\
+    \husttblhdr{Giai đoạn} & \husttblhdr{Các việc chính thực hiện} & \husttblhdr{Vì sao phải làm đúng thứ tự này?} \\
     \hline
-    Pha 1 · Bước 1--4 & Nạp mạng/env, \texttt{setsid()}, \texttt{setuid(0)}, \texttt{MS\_PRIVATE}, \texttt{/dev} tmpfs, bind mount rồi \texttt{chroot} & Phải nạp env, tạo \texttt{/dev} và bind nguồn host trước \texttt{chroot}; dùng \texttt{chroot} thay \texttt{pivot\_root} vì userns TV Box từ chối \\
+    Pha 1 · Bước 1--4 & Nạp mạng/biến môi trường, tạo phiên riêng, gắn /dev tối thiểu, nối thư mục máy chủ rồi đổi gốc & Phải lấy đủ tệp và biến từ bên ngoài trước khi đóng khung vào thư mục gốc riêng của container \\
     \hline
-    Pha 2 · Bước 5--7 & Cài DNS/\texttt{hosts}, gắn \texttt{/proc} mới, khoá RO (\texttt{mount\_setattr} 442), đặt WORKDIR và \texttt{rlimit} & Phải hoàn tất trước khi tước quyền quản trị mount namespace để gắn đủ hệ thống tệp ảo \\
+    Pha 2 · Bước 5--7 & Ghi thông tin DNS, gắn bảng tiến trình /proc mới, khoá chế độ chỉ đọc và đặt thư mục làm việc & Cần hoàn tất các thao tác gắn kết hệ thống tệp trước khi tước quyền quản trị ở pha cuối \\
     \hline
-    Pha 3 · Bước 8--10 & Tước capabilities, bật \texttt{PR\_SET\_NO\_NEW\_PRIVS} + Seccomp-BPF rồi gọi \texttt{execvp} hoặc \texttt{run\_init()} & Bộ lọc Seccomp không thể gỡ sau khi nạp; nếu bật \texttt{--init}, PID 1 tách tiến trình cháu và thu gom mồ côi \\
+    Pha 3 · Bước 8--10 & Giảm đặc quyền, khoá không cho tăng quyền, bật bộ lọc lệnh hệ thống rồi chạy ứng dụng chính & Bộ lọc đã bật thì không thể gỡ bỏ; đặt ngay cuối cùng để bước thiết lập phía trên không bị chặn \\
     \hline
   \end{tabularx}
 \end{frame}
 
 %% Slide III.8: Tang dieu phoi (3/4) - Quan ly vong doi & Tuong tac song
-\begin{frame}[t]{Tầng điều phối (3/4): Quản lý vòng đời và tương tác sống}
-  \scriptsize
-  \renewcommand{\arraystretch}{1.30}
-  \setlength{\extrarowheight}{1.3pt}
-  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.45cm}|>{\raggedright\arraybackslash}m{5.35cm}|X|}
+\begin{frame}[t]{Tầng điều phối: Quản lý vòng đời và tương tác}
+  \vskip0.15em
+  \footnotesize
+  \renewcommand{\arraystretch}{1.72}
+  \setlength{\extrarowheight}{1.6pt}
+  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.55cm}|>{\raggedright\arraybackslash}m{5.35cm}|X|}
     \hline
-    \husttblhdr{Chức năng} & \husttblhdr{Cơ chế triển khai chi tiết (không daemon)} & \husttblhdr{Bảo đảm khi vận hành thực tế} \\
+    \husttblhdr{Chức năng} & \husttblhdr{Cách làm} & \husttblhdr{Lợi ích} \\
     \hline
-    Trạng thái · \texttt{state} & \textbullet~Lưu cấu hình, PID, \texttt{image-ref}, \texttt{packages} dưới \texttt{/run/minicontainer/<id>/}\newline \textbullet~\texttt{pid\_running()} đọc \texttt{/proc/<pid>/stat} kiểm trạng thái \texttt{Z} & \textbullet~Thay thế hoàn toàn cơ sở dữ liệu của daemon\newline \textbullet~Tránh nhận nhầm tiến trình zombie đã thoát vẫn trả lời \texttt{kill(pid, 0)} \\
+    Lưu trạng thái & Ghi cấu hình, số tiến trình và danh sách gói thành tệp nhỏ trong /run/minicontainer/ & Thay thế hoàn toàn cơ sở dữ liệu nền; đọc đúng trạng thái, tránh nhầm tiến trình đã thoát \\
     \hline
-    Nhật ký · \texttt{logs} & \textbullet~Tách tiến trình ghi chuẩn hoá dòng JSON qua ống (\texttt{dup2})\newline \textbullet~Tự động xoay vòng tối đa 2 tệp, mỗi tệp 1 MB & \textbullet~Đọc trực tiếp không qua dịch vụ nền; container chạy nền gọi \texttt{setsid()} không chết khi đóng SSH/Menu\newline \textbullet~Ngăn đầy và giảm hao mòn flash eMMC 16 GB \\
+    Ghi nhật ký & Tách luồng ghi theo từng dòng JSON; tự xoay vòng tối đa 2 tệp, mỗi tệp 1 MB & Không làm đầy và giảm hao mòn bộ nhớ eMMC 16 GB; container nền vẫn sống khi đóng SSH \\
     \hline
-    Tương tác · \texttt{exec}, \texttt{shell} & \textbullet~Mở \texttt{/proc/PID/ns/*} và gọi \texttt{setns} gia nhập namespace\newline \textbullet~Thực hiện \texttt{chroot}, hạ đặc quyền và nạp lại Seccomp & \textbullet~Mở shell thẳng vào \texttt{/app} hoặc chạy lệnh chẩn đoán\newline \textbullet~Giữ nguyên mức cô lập bảo mật như tiến trình chính \\
+    Đi vào bên trong & Cho phép mở shell vào /app hoặc chạy lệnh kiểm tra ngay trong container đang chạy & Tiện gỡ lỗi và quản trị; vẫn giữ nguyên mức cô lập và giới hạn bảo mật như lúc khởi chạy \\
     \hline
-    Sao chép · \texttt{cp} & \textbullet~Chép tệp hai chiều giữa máy chủ và cây gốc container\newline \textbullet~Tách con gọi \texttt{setns}+\texttt{chroot}, truyền dữ liệu qua ống & \textbullet~Trao đổi dữ liệu thuận tiện không cần dựng lại\newline \textbullet~Mọi symlink chỉ giải trong container, chống thoát gốc \\
+    Sao chép tệp & Chép tệp hai chiều giữa máy chủ và container qua luồng dữ liệu trực tiếp & Trao đổi dữ liệu nhanh mà không cần dựng lại; chặn liên kết thoát ra ngoài thư mục gốc \\
     \hline
-    Thu dọn · \texttt{stop}, \texttt{rm}, \texttt{gc} & \textbullet~Gửi \texttt{SIGTERM} rồi ghi 1 vào \texttt{cgroup.kill}; \texttt{rm}/\texttt{gc} dùng chung \texttt{state\_unlink\_all()} (17 tệp)\newline \textbullet~\texttt{gc} chừa cgroup mới tạo dưới 60 giây & \textbullet~Thu hồi sạch cgroup, cầu mạng và không để ``container ma''\newline \textbullet~Không xoá nhầm container đang trong pha khởi tạo \\
+    Dừng \& dọn rác & Gửi lệnh dừng lịch sự rồi dọn sạch toàn bộ tiến trình, mạng và tệp trạng thái & Không để lại container ma; tự bỏ qua các container đang khởi tạo dưới 60 giây \\
     \hline
   \end{tabularx}
 \end{frame}
 
 %% Slide III.9: Tang dieu phoi (4/4a) - Dong goi da CPU: Cay quyet dinh 5 loai tep
-\begin{frame}[t]{Tầng điều phối (4/4a): Đóng gói đa CPU (\texttt{ship}) --- Quy tắc xử lý ELF}
+\begin{frame}[t]{Tầng điều phối: Đóng gói đa CPU --- Quy tắc xử lý ELF}
   \noindent\parbox{\textwidth}{\centering\footnotesize
-    \textbf{Mục tiêu:} Chuyển container giữa các CPU (\texttt{x86\_64}, \texttt{aarch64}, \texttt{armv7l}, \texttt{riscv64}) để chạy nguyên bản ở tốc độ phần cứng, \textbf{loại bỏ hoàn toàn giả lập QEMU}.}
-  \par\vskip0.35em
+    \textbf{Mục tiêu:} Chuyển container giữa các loại chip (x86\_64, aarch64, armv7l, riscv64) để chạy trực tiếp ở tốc độ phần cứng, không cần giả lập QEMU.}
+  \par\vskip0.55em
   \centering
   \begin{tikzpicture}[
-    rt/.style={rectangle, draw=hustcrimson, fill=hustcrimson!10, rounded corners=2.5pt, text width=11.6cm, minimum height=0.60cm, align=center, font=\scriptsize\bfseries},
-    nd/.style={rectangle, draw=hustnavy, fill=hustnavy!7, rounded corners=2pt, text width=2.08cm, minimum height=1.68cm, align=center, font=\scriptsize, inner sep=3pt},
-    ok/.style={rectangle, draw=teal!80!black, fill=teal!10, rounded corners=2pt, text width=2.08cm, minimum height=1.68cm, align=center, font=\scriptsize, inner sep=3pt},
-    no/.style={rectangle, draw=hustcrimson, fill=hustcrimson!8, rounded corners=2pt, text width=2.08cm, minimum height=1.68cm, align=center, font=\scriptsize, inner sep=3pt},
+    rt/.style={rectangle, draw=hustcrimson, fill=hustcrimson!10, rounded corners=2.5pt, text width=11.6cm, minimum height=0.64cm, align=center, font=\scriptsize\bfseries},
+    nd/.style={rectangle, draw=hustnavy, fill=hustnavy!7, rounded corners=2.5pt, text width=2.12cm, minimum height=1.78cm, align=center, font=\scriptsize, inner sep=3.5pt},
+    ok/.style={rectangle, draw=teal!80!black, fill=teal!10, rounded corners=2.5pt, text width=2.12cm, minimum height=1.78cm, align=center, font=\scriptsize, inner sep=3.5pt},
+    no/.style={rectangle, draw=hustcrimson, fill=hustcrimson!8, rounded corners=2.5pt, text width=2.12cm, minimum height=1.78cm, align=center, font=\scriptsize, inner sep=3.5pt},
     arr/.style={-{Stealth[length=1.8mm]}, semithick}
   ]
-    \node[rt] (top) at (0, 0) {Quét từng tệp trong container nguồn: đọc 4 byte đầu ELF (\texttt{\textbackslash x7fELF}) + \texttt{RECORD} + \texttt{packages}};
-    \node[ok] (c1) at (-4.90, -1.76) {\textbf{1. Mã nguồn / dữ liệu}\\Python, JS, \texttt{.class}, mô hình\\$\to$ \textbf{Chép nguyên}};
-    \node[nd] (c2) at (-2.45, -1.76) {\textbf{2. Thư mục đa CPU}\\Có bản \texttt{x86\_64} \& \texttt{aarch64}\\$\to$ \textbf{Lọc giữ đúng CPU}};
-    \node[nd] (c3) at (0, -1.76) {\textbf{3. Wheel Python}\\\texttt{numpy}, \texttt{torch}, \texttt{onnx}\\$\to$ \textbf{\texttt{shipwheel.c}} tải đúng CPU/libc};
-    \node[nd] (c4) at (2.45, -1.76) {\textbf{4. Gói hệ thống}\\\texttt{apk}/\texttt{apt} trong \texttt{packages}\\$\to$ Bỏ ELF cũ, cài native khi \texttt{unpack}};
-    \node[no] (c5) at (4.90, -1.76) {\textbf{5. ELF đơn CPU}\\VD tệp Go biên dịch 1 CPU\\$\to$ \textbf{Từ chối an toàn}};
+    \node[rt] (top) at (0, 0) {Quét từng tệp trong container nguồn: phân loại mã nguồn, thư viện và tệp thực thi theo CPU};
+    \node[ok] (c1) at (-4.90, -1.80) {\textbf{1. Mã nguồn \& dữ liệu}\\Python, JS, mô hình\\$\to$ \textbf{Chép nguyên}};
+    \node[nd] (c2) at (-2.45, -1.80) {\textbf{2. Thư mục đa CPU}\\Có sẵn nhiều bản chip\\$\to$ \textbf{Giữ đúng chip đích}};
+    \node[nd] (c3) at (0, -1.80) {\textbf{3. Gói Python}\\numpy, torch, onnx\\$\to$ \textbf{Tải bản đúng chip}};
+    \node[nd] (c4) at (2.45, -1.80) {\textbf{4. Gói hệ thống}\\apk / apt đã cài\\$\to$ \textbf{Cài lại ở máy đích}};
+    \node[no] (c5) at (4.90, -1.80) {\textbf{5. Tệp chạy 1 CPU}\\VD tệp biên dịch riêng\\$\to$ \textbf{Từ chối an toàn}};
 
     \foreach \x in {c1,c2,c3,c4,c5} \draw[arr] (top.south) -- (\x.north);
   \end{tikzpicture}
-  \vskip0.45em
+  \vskip0.75em
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
-      \hustcard[hustnavy]{Thay thế gói Python (\texttt{shipwheel.c})}{
-        Quét \texttt{.dist-info/RECORD} tìm tệp nhị phân ELF để tách bỏ mã máy cũ, nhận diện đúng \texttt{glibc}/\texttt{musl} của nền đích và giữ hậu tố \texttt{+cpu} (PyTorch) rồi tải wheel chuẩn CPU đích.
+      \hustcard[hustnavy]{Thay gói Python đúng chip đích}{
+        \vspace{2pt}
+        Tự bỏ phần mã máy cũ trong các thư viện Python, nhận đúng loại hệ thống đích rồi tải lại gói tương thích cho loại chip mới.
+        \vspace{3pt}
       }
     \end{column}
     \begin{column}{0.48\textwidth}
-      \hustcard[teal!80!black]{Lọc gói hệ thống \& giữ sạch DB đích}{
-        Duyệt đệ quy phụ thuộc bằng \texttt{apk info -q -R} để bỏ binary hệ thống ngoại lai và bỏ qua DB gói (\texttt{/lib/apk/db}, \texttt{/var/lib/dpkg}); máy nhận tự cài lại gói native khi \texttt{unpack}.
+      \hustcard[teal!80!black]{Giữ sạch danh sách gói máy đích}{
+        \vspace{2pt}
+        Loại bỏ tệp thực thi hệ thống khác chip và giữ sạch cơ sở dữ liệu gói; khi mở gói trên máy nhận sẽ tự cài lại gói chuẩn bản địa.
+        \vspace{3pt}
       }
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide III.10: Tang dieu phoi (4/4b) - Van hanh ship thuc te, image-ref & kho trong
-\begin{frame}[t]{Tầng điều phối (4/4b): Vận hành \texttt{ship} thực tế và \texttt{image-ref}}
+\begin{frame}[t]{Tầng điều phối: Vận hành ship thực tế và image-ref}
   \begin{columns}[T]
     \begin{column}{0.49\textwidth}
-      \hustcard[hustnavy]{1. Mang theo \texttt{image-ref} --- kho trống vẫn ship tiếp}{
-        Mỗi gói \texttt{.tar.gz} mang theo \texttt{manifest.json}, mã kiểm \texttt{SHA-256}, \texttt{image-ref} (vd \texttt{alpine:3.19}), \texttt{packages}, \texttt{Dockerfile}, \texttt{argv} và \texttt{env}.
-        \begin{itemize}\setlength{\itemsep}{2pt}
-          \item \textbf{Cùng CPU:} đóng nguyên rootfs hiện có \textbf{offline}.
-          \item \textbf{Khác CPU khi kho trống:} gọi \texttt{/proc/self/exe pull <ref>} tải nền đúng CPU một lần rồi tái dùng offline.
-        \end{itemize}
-      }
-      \vskip0.35em
-      \hustcard[hustamber!90!black]{2. An toàn nguyên tử và trải nghiệm TUI}{
-        Ghi ra \texttt{.part} rồi \texttt{rename()} nguyên tử; chọn sẵn CPU máy hiện tại (\texttt{<- this machine}); chặn tên tệp chứa khoảng trắng hoặc \texttt{+}; dưới \texttt{sudo} lưu vào \texttt{\textasciitilde/ship/} của user gốc; \texttt{Ctrl-C} chỉ huỷ pack (\texttt{rc=130}).
-      }
+      \begin{minipage}[t][6.25cm][s]{\linewidth}
+        \hustcard[hustnavy]{1. Đóng gói kèm tên ảnh nền (image-ref)}{
+          \vspace{2pt}
+          Mỗi gói nén mang theo thông tin ảnh nền (vd alpine:3.19), mã kiểm toàn vẹn, danh sách gói và biến môi trường.
+          \vspace{4pt}
+          \begin{itemize}\setlength{\itemsep}{6pt}
+            \item \textbf{Cùng CPU:} Đóng gói lại ngay \textbf{offline}.
+            \item \textbf{Khác CPU khi kho trống:} Tự tải ảnh nền đúng chip một lần rồi tái dùng offline.
+          \end{itemize}
+          \vspace{3pt}
+        }
+        \vfill
+        \hustcard[hustamber!90!black]{2. Ghi tệp an toàn và dễ dùng}{
+          \vspace{2pt}
+          Ghi tệp tạm trước rồi mới đổi tên để tránh hỏng gói giữa chừng; chọn sẵn CPU máy đang dùng; chặn tên tệp có ký tự lạ; lưu gọn vào \textasciitilde/ship/ của người dùng; nhấn Ctrl-C chỉ huỷ thao tác đóng gói.
+          \vspace{3pt}
+        }
+      \end{minipage}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \centering
-      \begin{tikzpicture}[
-        bx/.style={rectangle, draw=hustnavy, fill=hustnavy!8, align=center, text width=5.65cm, minimum height=0.68cm, font=\scriptsize, rounded corners=2.5pt, inner sep=3pt},
-        ok/.style={rectangle, draw=teal!80!black, fill=teal!11, align=center, text width=5.65cm, minimum height=0.68cm, font=\scriptsize, rounded corners=2.5pt, inner sep=3pt},
-        arr/.style={-{Stealth[length=2mm]}, thick, hustcrimson}
-      ]
-        \node[bx] (s1) at (0,0) {\textbf{1. Máy nguồn (Laptop x86\_64):} tạo \texttt{demo\_v2}, cài \texttt{nano}};
-        \node[bx] (s2) at (0,-1.35) {\textbf{2. Máy nhận (TV Box aarch64, 0 ảnh):} cài \texttt{nano 7.2} native};
-        \node[ok] (s3) at (0,-2.70) {\textbf{3. Trả về (Laptop x86\_64, 0 ảnh):} đủ 2 tệp + \texttt{nano} native};
+      \begin{minipage}[t][6.25cm][s]{\linewidth}
+        \centering
+        \begin{tikzpicture}[
+          bx/.style={rectangle, draw=hustnavy, fill=hustnavy!8, align=center, text width=5.65cm, minimum height=0.82cm, font=\scriptsize, rounded corners=2.5pt, inner sep=3.5pt},
+          ok/.style={rectangle, draw=teal!80!black, fill=teal!11, align=center, text width=5.65cm, minimum height=0.82cm, font=\scriptsize, rounded corners=2.5pt, inner sep=3.5pt},
+          arr/.style={-{Stealth[length=2mm]}, thick, hustcrimson}
+        ]
+          \node[bx] (s1) at (0,0) {\textbf{1. Máy nguồn (Laptop x86\_64):}\\tạo container, cài các ứng dụng vào container};
+          \node[bx] (s2) at (0,-1.56) {\textbf{2. Máy nhận (TV Box aarch64, kho trống):}\\tự cài ứng dụng theo danh sách có sẵn};
+          \node[ok] (s3) at (0,-3.12) {\textbf{3. Gửi trả (Laptop x86\_64, kho trống):}\\đủ tệp + các ứng dụng có sẵn trong container};
 
-        \draw[arr] (s1.south) -- node[right=4pt, font=\scriptsize, text=hustcrimson]{\texttt{ship 2 CPU} vào \texttt{\textasciitilde/ship/}} (s2.north);
-        \draw[arr] (s2.south) -- node[right=4pt, font=\scriptsize, text=hustcrimson]{pack offline + tải nền 29 s} (s3.north);
-      \end{tikzpicture}
-      \vskip0.42em
-      \hustcard[teal!80!black]{Hai hình thức đóng gói linh hoạt}{
-        \textbf{Đa biến thể (\texttt{.tar.gz}):} chứa sẵn toàn bộ rootfs từng CPU đích để máy nhận chạy ngay offline. \textbf{Di động (\texttt{--portable}):} chỉ mang tên nền + delta thay đổi để tiết kiệm băng thông.
-      }
+          \draw[arr] (s1.south) -- node[right=5pt, font=\scriptsize, text=hustcrimson]{chuyển CPU vào \textasciitilde/ship/} (s2.north);
+          \draw[arr] (s2.south) -- node[right=5pt, font=\scriptsize, text=hustcrimson]{đóng offline} (s3.north);
+        \end{tikzpicture}
+        \vfill
+        \raggedright
+        \hustcard[teal!80!black]{Hai kiểu đóng gói linh hoạt}{
+          \vspace{2pt}
+          \textbf{Đầy đủ (.tar.gz):} Gồm sẵn mọi thứ cho từng CPU để chạy ngay offline.\\  \textbf{Gọn nhẹ (--portable):} Chỉ mang tên ảnh nền và phần thay đổi để tiết kiệm dung lượng.
+          \vspace{3pt}
+        }
+      \end{minipage}
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide III.11: Tang co che (1/5) - Co lap Namespace, He thong tep & Thiet bi
-\begin{frame}[t]{Tầng cơ chế (1/5): Cô lập Namespace, hệ thống tệp và thiết bị}
+\begin{frame}[t]{Tầng cơ chế: Cô lập Namespace, hệ thống tệp và thiết bị}
   \begin{columns}[T]
     \begin{column}{0.49\textwidth}
       \footnotesize
-      \textbf{Sáu trên tám loại Namespace Linux được sử dụng:}
-      \vskip0.25em
-      \scriptsize
-      \renewcommand{\arraystretch}{1.20}
-      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{1.85cm}|>{\raggedright\arraybackslash}X|}
+      \textbf{Sáu loại cô lập chính của nhân Linux:}
+      \vskip0.35em
+      \renewcommand{\arraystretch}{1.92}
+      \setlength{\extrarowheight}{1pt}
+      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{1.90cm}|>{\raggedright\arraybackslash}X|}
         \hline
-        \husttblhdr{Namespace} & \husttblhdr{Tài nguyên tách biệt (5 mặc định + Net)} \\
+        \husttblhdr{Vùng cô lập} & \husttblhdr{Tài nguyên tách riêng} \\
         \hline
-        \texttt{PID} & Số hiệu tiến trình: ứng dụng là PID 1, ẩn host \\
+        PID & Bảng tiến trình riêng, ứng dụng là số 1 \\
         \hline
-        \texttt{Mount} & Cây điểm gắn kết riêng (\texttt{MS\_PRIVATE}) \\
+        Mount & Cây thư mục và ổ gắn kết riêng biệt \\
         \hline
-        \texttt{UTS} & Tên máy (hostname) độc lập cho từng container \\
+        UTS & Tên máy riêng cho từng container \\
         \hline
-        \texttt{IPC} & Hàng đợi thông điệp, bộ nhớ chia sẻ, đèn hiệu \\
+        IPC & Bộ nhớ chia sẻ và hàng đợi thông điệp \\
         \hline
-        \texttt{User} & Ánh xạ UID 0 bên trong $\to$ 65534 bên ngoài \\
+        User & Quyền 0 bên trong ứng với khách bên ngoài \\
         \hline
-        \texttt{Network} & Giao diện, định tuyến, cổng (chế độ cô lập/cầu nối) \\
+        Network & Thẻ mạng, IP và cổng riêng khi cần \\
         \hline
       \end{tabularx}
     \end{column}
     \begin{column}{0.48\textwidth}
-      \hustcard[hustcrimson]{1. \texttt{MS\_PRIVATE} và đổi gốc bằng \texttt{chroot}}{
-        Đặt \texttt{MS\_REC|MS\_PRIVATE} cắt lan truyền \texttt{MS\_SHARED} ra host. Dùng \texttt{chroot} thay \texttt{pivot\_root} (do nhân TV Box trả \texttt{EPERM} trong userns), kết hợp tước \texttt{CAP\_SYS\_CHROOT} và Seccomp chặn \texttt{mount}.
+      \hustcard[hustcrimson]{1. Đổi thư mục gốc an toàn}{
+        \vspace{2pt}
+        Ngắt liên kết thay đổi thư mục với máy chủ, sau đó khoá container vào thư mục gốc riêng và cấm đổi gốc ngược ra ngoài.
+        \vspace{2pt}
       }
-      \vskip0.32em
-      \hustcard[hustnavy]{2. Bind mount \& khoá chỉ đọc \texttt{--read-only}}{
-        Tạo đích khớp kiểu nguồn (tệp hay thư mục) trước khi bind. Khi bật RO, \texttt{ro\_setup()} gắn 4 \texttt{tmpfs} ghi tạm rồi remount RO; nếu ext4 trong userns từ chối thì fallback sang \texttt{mount\_setattr} (syscall 442).
+      \vskip0.78em
+      \hustcard[hustnavy]{2. Gắn thư mục \& chế độ chỉ đọc}{
+        \vspace{2pt}
+        Tự tạo điểm gắn khớp kiểu (tệp hoặc thư mục). Khi bật chỉ đọc, hệ thống vẫn chừa 4 thư mục tạm để ghi nhật ký và chạy ứng dụng.
+        \vspace{2pt}
       }
-      \vskip0.32em
-      \hustcard[teal!80!black]{3. Gắn phần cứng \texttt{--device} với userns 1-GID}{
-        Đổi \texttt{gid\_map} sang \texttt{0 $\to$ host\_gid} cho nút \texttt{0660} (vd \texttt{root:input}) mà không cần \texttt{chmod} máy chủ; từ chối rõ nếu nhiều thiết bị khác GID; nút \texttt{0600 root:root} vẫn \texttt{EACCES}.
+      \vskip0.78em
+      \hustcard[teal!80!black]{3. Gắn thiết bị phần cứng}{
+        \vspace{2pt}
+        Ánh xạ đúng nhóm quyền để dùng thiết bị (như cảm biến, tay cầm) mà không cần mở quyền rộng trên máy chủ.
+        \vspace{2pt}
       }
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide III.12: Tang co che (2/5) - Kiem soat tai nguyen cgroup v2 & Giam sat dia
-\begin{frame}[t]{Tầng cơ chế (2/5): Kiểm soát tài nguyên cgroup v2 và giám sát đĩa}
-  \scriptsize
-  \renewcommand{\arraystretch}{1.14}
-  \setlength{\extrarowheight}{0.6pt}
-  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.45cm}|>{\raggedright\arraybackslash}m{3.45cm}|X|}
+\begin{frame}[t]{Tầng cơ chế: Kiểm soát tài nguyên cgroup v2 và giám sát đĩa}
+  \vskip0.10em
+  \footnotesize
+  \renewcommand{\arraystretch}{1.34}
+  \setlength{\extrarowheight}{0.9pt}
+  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.65cm}|>{\raggedright\arraybackslash}m{3.55cm}|X|}
     \hline
-    \husttblhdr{Tài nguyên} & \husttblhdr{Tệp cgroup v2 / Cơ chế bù} & \husttblhdr{Hành vi cưỡng chế thực tế} \\
+    \husttblhdr{Tài nguyên} & \husttblhdr{Cơ chế áp dụng} & \husttblhdr{Cách giới hạn hoạt động} \\
     \hline
-    Bộ nhớ RAM & \texttt{memory.max}, \texttt{memory.high} & Đặt trần cứng kích hoạt OOM-killer trong nhóm (mã 137) và ngưỡng mềm điều tiết trước khi dừng \\
+    Bộ nhớ RAM & memory.max / memory.high & Vượt trần cứng thì dừng ngay nhóm đó; ngưỡng mềm giúp hãm nhẹ trước khi chạm trần \\
     \hline
-    Thời gian CPU & \texttt{cpu.max}, \texttt{cpu.weight} & Cấp quota trong chu kỳ 100.000 $\mu$s: $\text{CPU}_{\max} = \frac{\text{quota}}{\text{period}}\times 100\%$ và ưu tiên khi tranh chấp \\
+    Thời gian CPU & cpu.max / cpu.weight & Chia phần trăm CPU theo từng chu kỳ ngắn và ưu tiên container quan trọng khi máy bận \\
     \hline
-    Số tiến trình & \texttt{pids.max} & Giới hạn tổng số tiến trình và luồng, trả \texttt{EAGAIN} tức thì chặn tấn công fork-bomb \\
+    Số tiến trình & pids.max & Chặn tạo thêm tiến trình khi vượt mức, ngăn lỗi nhân bản tràn ngập làm treo máy \\
     \hline
-    Băng thông đĩa & \texttt{io.max} & Tiết lưu tốc độ đọc \texttt{rbps} và ghi \texttt{wbps} trực tiếp theo mã thiết bị khối trên eMMC \\
+    Tốc độ đọc/ghi & io.max & Giới hạn băng thông đọc và ghi để một container không làm nghẽn bộ nhớ eMMC \\
     \hline
-    Thu dọn đồng bộ & \texttt{cgroup.kill} & Ghi 1 để dừng đồng bộ toàn bộ cây tiến trình con cháu cùng lúc, đảm bảo \texttt{rmdir} sạch \\
+    Dừng đồng bộ & cgroup.kill & Dừng toàn bộ cây tiến trình con cùng lúc, đảm bảo thu dọn sạch không sót \\
     \hline
-    Dung lượng đĩa & \texttt{nftw} 1 s + \texttt{RLIMIT\_FSIZE} & Duyệt \texttt{FTW\_PHYS|FTW\_MOUNT} + bảng băm \texttt{inode} (chống đếm trùng hard link BusyBox) \\
+    Dung lượng đĩa & Quét định kỳ 1 s & Cộng dung lượng thật, không đếm trùng tệp dùng chung; vượt ngưỡng sẽ dừng container \\
     \hline
-    Sức khoẻ định kỳ & \texttt{health-cmd} (5 s / 10 s) & Chạy \texttt{fork}+\texttt{execvp} không qua shell; lỗi thì ghi cờ \texttt{health\_failed} và dừng nhóm cgroup \\
+    Kiểm tra sức khoẻ & Lệnh kiểm mỗi 5 s & Chạy định kỳ để biết ứng dụng còn phản hồi hay không; lỗi sẽ ghi cờ và dừng \\
     \hline
   \end{tabularx}
-  \vskip0.22em
-  \hustanalogy{Cận trên sai số của giới hạn đĩa ở không gian người dùng}{
-    Do ext4 trên TV Box thiếu project quota, vòng giám sát chu kỳ $T = 1\,\text{s}$ có độ vượt tối đa $\Delta D \lesssim r\cdot T + r\cdot t_{\text{đo}}$ (với $r$ là tốc độ ghi, $t_{\text{đo}}$ là thời gian duyệt \texttt{nftw}) --- khớp sát kết quả thực đo ở Chương IV.
-  }
 \end{frame}
 
 %% Slide III.13: Tang co che (3/5a) - Bao ve bon lop & Capabilities
-\begin{frame}[t]{Tầng cơ chế (3/5a): Bảo vệ bốn lớp xếp chồng và Capabilities}
+\begin{frame}[t]{Tầng cơ chế: Bảo vệ bốn lớp xếp chồng và Capabilities}
   \noindent\parbox{\textwidth}{\centering\footnotesize
-    \textbf{Mục tiêu:} Xếp chồng bốn lớp phòng thủ độc lập (khớp Bảng 3.6 báo cáo) để tiến trình không thể leo thang đặc quyền hay thoát hộp cát ngay cả khi thấy \texttt{uid=0} bên trong.}
-  \par\vskip0.45em
+    \textbf{Mục tiêu:} Xếp chồng 4 lớp bảo vệ độc lập để ứng dụng không thể vượt quyền hay thoát ra máy chủ, dù bên trong hiển thị là tài khoản quản trị.}
+  \par\vskip0.55em
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
       \footnotesize
-      \begin{itemize}\setlength{\itemsep}{5.5pt}
-        \item \textbf{Lớp 1 · Mount ns \& \texttt{chroot}:} Tách bảng gắn kết bằng \texttt{MS\_PRIVATE}, dời gốc vào rootfs, khoá chỉ đọc (\texttt{mount\_setattr} 442) và áp trần \texttt{rlimit}.
-        \item \textbf{Lớp 2 · Userns 1 UID:} Ánh xạ UID 0 bên trong sang UID 65534 (\texttt{nobody}) bên ngoài và ghi \texttt{deny} vào \texttt{setgroups} --- triệt tiêu quyền root thật trên máy chủ.
-        \item \textbf{Lớp 3 · Tước capabilities:} Xoá toàn bộ tập quyền kế thừa và giới hạn, chỉ giữ 2 quyền mạng tối thiểu \texttt{CAP\_NET\_RAW} và \texttt{CAP\_NET\_BIND\_SERVICE}.
-        \item \textbf{Lớp 4 · Seccomp-BPF:} Bật \texttt{PR\_SET\_NO\_NEW\_PRIVS} rồi nạp bộ lọc không thể gỡ ngay trước \texttt{execvp}.
+      \begin{itemize}\setlength{\itemsep}{16pt}
+        \item \textbf{Lớp 1 --- Thư mục gốc riêng:} Cô lập cây thư mục, khoá chế độ chỉ đọc và giới hạn tài nguyên cơ bản.
+        \item \textbf{Lớp 2 --- Ánh xạ quyền người dùng:} Quyền quản trị bên trong chỉ tương đương tài khoản khách ở bên ngoài.
+        \item \textbf{Lớp 3 --- Tước quyền dư thừa:} Bỏ hết quyền quản trị không cần thiết, chỉ giữ 2 quyền mạng tối thiểu.
+        \item \textbf{Lớp 4 --- Bộ lọc lệnh hệ thống:} Chặn các yêu cầu nguy hiểm lên nhân Linux trước khi chạy ứng dụng.
       \end{itemize}
     \end{column}
     \begin{column}{0.49\textwidth}
       \centering
       \begin{tikzpicture}[
-        ly/.style={rectangle, draw=hustcrimson, fill=white, text width=6.15cm, minimum height=0.66cm, align=center, font=\scriptsize, rounded corners=2pt},
-        hdr/.style={rectangle, fill=hustcrimson, text=white, text width=6.15cm, minimum height=0.52cm, align=center, font=\scriptsize\bfseries, rounded corners=2pt}
+        ly/.style={rectangle, draw=hustcrimson, fill=white, text width=6.15cm, minimum height=0.88cm, align=center, font=\footnotesize, rounded corners=2.5pt},
+        hdr/.style={rectangle, fill=hustcrimson, text=white, text width=6.15cm, minimum height=0.66cm, align=center, font=\footnotesize\bfseries, rounded corners=2.5pt}
       ]
-        \node[hdr] (h) at (0,0) {4 lớp phòng thủ xếp chồng quanh tiến trình};
-        \node[ly] (l1) at (0,-0.74) {\textbf{Lớp 1:} Mount namespace, \texttt{chroot}, gốc chỉ đọc};
-        \node[ly] (l2) at (0,-1.48) {\textbf{Lớp 2:} Userns ánh xạ $0 \to 65534$ (\texttt{setgroups=deny})};
-        \node[ly] (l3) at (0,-2.22) {\textbf{Lớp 3:} Chỉ giữ 2 capability mạng tối thiểu};
-        \node[ly, fill=hustcrimson!8] (l4) at (0,-2.96) {\textbf{Lớp 4:} Bộ lọc Seccomp-BPF trực tiếp tại ranh giới nhân};
+        \node[hdr] (h) at (0,0) {4 lớp phòng thủ quanh mỗi container};
+        \node[ly] (l1) at (0,-1.02) {\textbf{Lớp 1:} Thư mục gốc riêng, khoá chỉ đọc};
+        \node[ly] (l2) at (0,-2.08) {\textbf{Lớp 2:} Quyền 0 bên trong = khách (65534) ngoài};
+        \node[ly] (l3) at (0,-3.14) {\textbf{Lớp 3:} Chỉ giữ 2 quyền mạng cần thiết};
+        \node[ly, fill=hustcrimson!8] (l4) at (0,-4.20) {\textbf{Lớp 4:} Bộ lọc lệnh hệ thống ngay sát nhân};
       \end{tikzpicture}
-      \vskip0.42em
-      \hustanalogy{Lưu ý với dịch vụ tự hạ quyền (nginx, mosquitto)}{
-        Do userns ánh xạ 1 UID và \texttt{setgroups=deny}, dịch vụ tự gọi \texttt{setgroups()} để chuyển sang tài khoản khác 0 sẽ lỗi $\Rightarrow$ cấu hình chạy dưới UID 0 bên trong (vẫn là \texttt{65534} ngoài host).
-      }
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide III.14: Tang co che (3/5b) - Kien truc bo loc Seccomp-BPF da kien truc
-\begin{frame}[t]{Tầng cơ chế (3/5b): Kiến trúc bộ lọc Seccomp-BPF dùng chung 5 CPU}
+\begin{frame}[t]{Tầng cơ chế: Kiến trúc bộ lọc Seccomp-BPF dùng chung}
+  \vskip0.20em
   \begin{columns}[T]
     \begin{column}{0.49\textwidth}
       \centering
       \begin{tikzpicture}[
-        top/.style={rectangle, draw=hustcrimson, fill=hustcrimson!10, text width=5.95cm, minimum height=0.84cm, align=center, font=\scriptsize, rounded corners=2.5pt},
-        mid/.style={rectangle, draw=hustnavy, fill=hustnavy!8, text width=1.82cm, minimum height=1.06cm, align=center, font=\scriptsize, rounded corners=2pt, inner sep=2pt},
-        bot/.style={rectangle, draw=teal!80!black, fill=teal!10, text width=5.95cm, minimum height=0.74cm, align=center, font=\scriptsize, rounded corners=2.5pt},
-        arr/.style={-{Stealth[length=1.9mm]}, thick}
+        top/.style={rectangle, draw=hustcrimson, fill=hustcrimson!10, text width=6.05cm, minimum height=1.18cm, align=center, font=\footnotesize, rounded corners=2.5pt},
+        mid/.style={rectangle, draw=hustnavy, fill=hustnavy!8, text width=1.86cm, minimum height=1.62cm, align=center, font=\scriptsize, rounded corners=2.5pt, inner sep=2.5pt},
+        bot/.style={rectangle, draw=teal!80!black, fill=teal!10, text width=6.05cm, minimum height=1.08cm, align=center, font=\footnotesize, rounded corners=2.5pt},
+        arr/.style={-{Stealth[length=2mm]}, thick}
       ]
-        \node[top] (sc) at (0, 0) {\textbf{Bảng duy nhất \texttt{sc\_names[]} (310 mục)} trong \texttt{seccomp.c}\\Ánh xạ tên syscall $\to$ \texttt{\_\_NR\_*} qua chỉ thị \texttt{\#ifdef}};
+        \node[top] (sc) at (0, 0) {\textbf{Một bảng tên lệnh duy nhất (310 mục)}\\Tự đổi sang mã số đúng cho từng loại CPU};
 
-        \node[mid] (d1) at (-2.05, -1.62) {\textbf{Mặc định}\\\texttt{deny\_list[]}\\21 cấm (\texttt{EPERM})};
-        \node[mid, draw=hustcrimson, fill=hustcrimson!8] (d2) at (0, -1.62) {\textbf{Nghiêm ngặt}\\\texttt{strict\_list[]}\\234 cho phép};
-        \node[mid] (d3) at (2.05, -1.62) {\textbf{OCI JSON}\\Hồ sơ ngoài\\tra cùng bảng};
+        \node[mid] (d1) at (-2.09, -2.28) {\textbf{Mặc định}\\Chặn 21 lệnh\\nguy hiểm};
+        \node[mid, draw=hustcrimson, fill=hustcrimson!8] (d2) at (0, -2.28) {\textbf{Nghiêm ngặt}\\Chỉ cho phép\\234 lệnh};
+        \node[mid] (d3) at (2.09, -2.28) {\textbf{Hồ sơ OCI}\\Nạp tệp JSON\\từ bên ngoài};
 
-        \node[bot] (cpu) at (0, -3.14) {\textbf{Biên dịch chung 5 CPU:} \texttt{x86\_64}, \texttt{aarch64}, \texttt{arm}, \texttt{riscv64}, \texttt{i386}};
+        \node[bot] (cpu) at (0, -4.46) {\textbf{Dùng chung 5 loại CPU}\\x86\_64, aarch64, arm, riscv64, i386};
 
         \draw[arr, hustcrimson] (sc.south) -- (d1.north);
         \draw[arr, hustcrimson] (sc.south) -- (d2.north);
@@ -1105,135 +1166,103 @@
         \draw[arr, teal!80!black] (d2.south) -- (cpu.north);
         \draw[arr, teal!80!black] (d3.south) -- (cpu.north);
       \end{tikzpicture}
-      \vskip0.35em
-      \hustcard[hustnavy]{Trình tự nạp bắt buộc trong \texttt{seccomp.c}}{
-        Kiểm tra mã kiến trúc \texttt{AUDIT\_ARCH}, bật \texttt{prctl(PR\_SET\_NO\_NEW\_PRIVS, 1)} rồi gọi \texttt{PR\_SET\_SECCOMP} ngay trước \texttt{execvp}; viết bằng mảng lệnh BPF thuần, không phụ thuộc \texttt{libseccomp}.
-      }
     \end{column}
     \begin{column}{0.48\textwidth}
-      \scriptsize
-      \renewcommand{\arraystretch}{1.28}
-      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{1.95cm}|>{\raggedright\arraybackslash}X|}
+      \footnotesize
+      \renewcommand{\arraystretch}{2.75}
+      \setlength{\extrarowheight}{1.6pt}
+      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.05cm}|>{\raggedright\arraybackslash}X|}
         \hline
-        \husttblhdr{Chế độ lọc} & \husttblhdr{Cơ chế và phạm vi kiểm soát} \\
+        \husttblhdr{Chế độ lọc} & \husttblhdr{Phạm vi kiểm soát} \\
         \hline
-        Mặc định (\texttt{default}) & Chặn \textbf{21} syscall nguy hiểm (\texttt{mount}, \texttt{umount2}, \texttt{pivot\_root}, \texttt{ptrace}, \texttt{bpf}, \texttt{reboot}, \texttt{kexec\_load}, \texttt{init\_module}...) trả \texttt{EPERM} \\
+        Mặc định & Chặn \textbf{21} lệnh nguy hiểm (gắn ổ, đổi gốc, soi tiến trình, khởi động lại...) \\
         \hline
-        Nghiêm ngặt (\texttt{strict}) & Chỉ cho phép \textbf{234} tên trong \texttt{strict\_list[]}; mọi syscall khác nhận \texttt{EPERM}. Lưu ý: hiện vẫn cho phép \texttt{unshare}, \texttt{clone}, \texttt{clone3}, \texttt{setns} \\
+        Nghiêm ngặt & Chỉ cho phép \textbf{234} lệnh cần thiết; mọi lệnh khác đều bị từ chối ngay \\
         \hline
-        Hồ sơ OCI (\texttt{profile}) & Nạp tệp JSON chuẩn OCI (chép tạm vào \texttt{/dev/.mc-seccomp.json} trước \texttt{chroot}), tra tên qua \texttt{sc\_names[]} \\
+        Hồ sơ ngoài & Đọc danh sách tuỳ chỉnh theo chuẩn tệp JSON của OCI \\
         \hline
       \end{tabularx}
-      \vskip0.38em
-      \hustcard[teal!80!black]{Lợi ích kiến trúc một bảng dùng chung}{
-        Một nguồn sự thật duy nhất cho cả 5 CPU; các syscall không tồn tại trên một CPU tự bỏ qua khi biên dịch. Khớp 234/234 strict và 21/21 deny trên cả 5 kiến trúc (0 cảnh báo Makefile).
-      }
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide III.15: Tang co che (4/5) - Thiet lap mang, cau noi mcbr0 va dinh tuyen cong
-\begin{frame}[t]{Tầng cơ chế (4/5): Thiết lập mạng, cầu nối \texttt{mcbr0} và cổng}
+\begin{frame}[t]{Tầng cơ chế: Thiết lập mạng, cầu nối mcbr0 và cổng}
+  \vskip0.20em
   \begin{columns}[T]
-    \begin{column}{0.45\textwidth}
+    \begin{column}{0.46\textwidth}
       \footnotesize
-      \begin{itemize}\setlength{\itemsep}{4pt}
-        \item \textbf{3 chế độ mạng:} \texttt{host} (dùng thẳng mạng máy chủ), \texttt{isolated} (tách netns, chỉ bật \texttt{lo}), và \texttt{bridge} (dựng cầu \texttt{mcbr0} dải \texttt{10.88.0.1/16}, nối cặp \texttt{veth}, nạp tên container vào \texttt{/etc/hosts}).
-        \item \textbf{Không cần \texttt{iproute2} trong ảnh:} Con nhận tham số qua ống \texttt{go} rồi gọi thẳng \texttt{ioctl()} gán IP, gateway và bật \texttt{eth0}/\texttt{lo}.
-        \item \textbf{Đủ 3 luật mở cổng (\texttt{-p}) kể cả \texttt{127.0.0.1}:}
-          \begin{enumerate}\setlength{\itemsep}{1.5pt}
-            \item \texttt{DNAT PREROUTING}: đón kết nối từ LAN ngoài.
-            \item \texttt{DNAT OUTPUT}: đón kết nối từ chính máy chủ.
-            \item \texttt{route\_localnet=1} + \texttt{MASQUERADE 127/8}: cho phép định tuyến vòng lặp sang \texttt{mcbr0} và trả gói về đúng máy chủ.
+      \begin{itemize}\setlength{\itemsep}{16pt}
+        \item \textbf{3 chế độ mạng:} Dùng chung mạng máy chủ, cô lập hoàn toàn, hoặc nối qua cầu ảo riêng mcbr0 (dải 10.88.0.1/16) để các container gọi nhau theo tên.
+        \item \textbf{Không cần cài thêm công cụ mạng:} Chương trình tự gán địa chỉ IP, cổng mặc định và bật thẻ mạng trực tiếp khi khởi chạy.
+        \item \textbf{Đủ 3 đường chuyển cổng (-p):}
+          \begin{enumerate}\setlength{\itemsep}{8pt}
+            \item Đón kết nối từ thiết bị khác trong mạng LAN.
+            \item Đón kết nối từ chính máy chủ TV Box.
+            \item Cho phép gọi qua địa chỉ nội bộ 127.0.0.1 và trả gói về đúng chỗ.
           \end{enumerate}
       \end{itemize}
     \end{column}
-    \begin{column}{0.52\textwidth}
+    \begin{column}{0.51\textwidth}
       \centering
       \begin{tikzpicture}[
-        bx/.style={rectangle, draw=hustnavy, fill=hustnavy!8, minimum width=2.25cm, minimum height=0.70cm, align=center, font=\scriptsize, rounded corners=2pt},
-        rt/.style={rectangle, draw=hustamber!90!black, fill=hustamber!15, minimum width=2.75cm, minimum height=0.70cm, align=center, font=\scriptsize, rounded corners=2pt},
-        ct/.style={rectangle, draw=teal!80!black, fill=teal!10, minimum width=2.55cm, minimum height=0.72cm, align=center, font=\scriptsize, rounded corners=2pt},
-        arr/.style={{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, thick, hustblack}
+        bx/.style={rectangle, draw=hustnavy, fill=hustnavy!8, minimum width=2.25cm, minimum height=1.08cm, align=center, font=\footnotesize, rounded corners=2.5pt},
+        rt/.style={rectangle, draw=hustamber!90!black, fill=hustamber!15, minimum width=2.80cm, minimum height=1.08cm, align=center, font=\footnotesize, rounded corners=2.5pt},
+        ct/.style={rectangle, draw=teal!80!black, fill=teal!10, minimum width=2.48cm, minimum height=1.10cm, align=center, font=\footnotesize, rounded corners=2.5pt},
+        arr/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick, hustblack}
       ]
-        \node[bx] (ext) at (-2.45, 0) {Máy chủ \&\\Mạng ngoài};
-        \node[rt] (ipt) at (0.95, 0) {\textbf{iptables NAT}\\MASQUERADE + DNAT};
-        \node[bx] (br) at (0.95, -1.36) {\textbf{Cầu ảo mcbr0}\\10.88.0.1/16 + hosts};
-        \node[ct] (c1) at (-1.35, -2.72) {\textbf{Container 1 eth0}\\10.88.0.2 + lo UP};
-        \node[ct] (c2) at (2.95, -2.72) {\textbf{Container 2 eth0}\\10.88.0.3 + lo UP};
+        \node[bx] (ext) at (-2.28, 0) {Máy chủ \&\\Mạng ngoài};
+        \node[rt] (ipt) at (0.95, 0) {\textbf{Chuyển tiếp NAT}\\Mở cổng \& chia mạng};
+        \node[bx] (br) at (0.95, -2.04) {\textbf{Cầu ảo mcbr0}\\10.88.0.1/16 + tên máy};
+        \node[ct] (c1) at (-1.18, -4.08) {\textbf{Container 1}\\10.88.0.2};
+        \node[ct] (c2) at (2.78, -4.08) {\textbf{Container 2}\\10.88.0.3};
 
         \draw[arr] (ext) -- (ipt);
         \draw[arr] (ipt) -- (br);
-        \draw[arr] (br) -- node[left=2pt, font=\scriptsize] {\texttt{veth}} (c1);
-        \draw[arr] (br) -- node[right=2pt, font=\scriptsize] {\texttt{veth}} (c2);
+        \draw[arr] (br) -- node[left=4pt, font=\scriptsize] {dây ảo} (c1);
+        \draw[arr] (br) -- node[right=4pt, font=\scriptsize] {dây ảo} (c2);
       \end{tikzpicture}
-      \vskip0.28em
-      \hustanalogy{Ràng buộc cổng $< 1024$ \& thu hồi luật NAT}{
-        Cổng $< 1024$ bị hạn chế trong userns khi không có root thật $\Rightarrow$ ánh xạ cổng ngoài vào cổng cao (\texttt{-p 80:8080}). Khi dừng, tiến trình giám sát tự xoá sạch cặp \texttt{veth} và toàn bộ luật \texttt{iptables}.
-      }
     \end{column}
   \end{columns}
 \end{frame}
 
 %% Slide III.16: Tang co che (5/5) - Kho anh chuan OCI va Dockerfile
-\begin{frame}[t]{Tầng cơ chế (5/5): Kho ảnh chuẩn OCI và dựng Dockerfile}
+\begin{frame}[t]{Tầng cơ chế: Kho ảnh chuẩn OCI và dựng Dockerfile}
   \noindent\parbox{\textwidth}{\centering\footnotesize
-    \textbf{Vị trí và mục tiêu:} Chuẩn bị thư mục rootfs trước Chặng 1, khai thác kho phần mềm Docker Hub và tự dựng image mà không phụ thuộc lớp phủ OverlayFS nặng RAM.}
-  \par\vskip0.55em
+    \textbf{Mục tiêu:} Tải ảnh từ Docker Hub và tự dựng ảnh mới gọn nhẹ, không tốn RAM cho lớp phủ OverlayFS.}
+  \par\vskip0.85em
   \centering
   \begin{tikzpicture}[
-    bx/.style={rectangle, draw=hustnavy, fill=hustnavy!7, text width=2.85cm, minimum height=1.10cm, align=center, font=\scriptsize, rounded corners=2pt},
-    ok/.style={rectangle, draw=hustcrimson, fill=hustcrimson!8, text width=2.85cm, minimum height=1.10cm, align=center, font=\scriptsize, rounded corners=2pt},
+    bx/.style={rectangle, draw=hustnavy, fill=hustnavy!7, text width=2.85cm, minimum height=1.36cm, align=center, font=\scriptsize, rounded corners=2.5pt, inner sep=3.5pt},
+    ok/.style={rectangle, draw=hustcrimson, fill=hustcrimson!8, text width=2.85cm, minimum height=1.36cm, align=center, font=\scriptsize, rounded corners=2.5pt, inner sep=3.5pt},
     arr/.style={-{Stealth[length=2mm]}, thick, hustcrimson}
   ]
-    \node[bx] (p1) at (0,0) {\textbf{1. Lấy Manifest}\\Chọn đúng kiến trúc CPU đích};
-    \node[bx] (p2) at (3.65,0) {\textbf{2. Tải nối tiếp \& SHA-256}\\Dưới 1 KB/s 60 s thử 4 lần};
-    \node[ok] (p3) at (7.3,0) {\textbf{3. Chặn Zip Bomb}\\Trần 200.000 mục, tối đa 4 GiB};
-    \node[bx] (p4) at (10.95,0) {\textbf{4. Hợp nhất lớp}\\Áp tệp xoá \texttt{.wh.} ra rootfs};
+    \node[bx] (p1) at (0,0) {\textbf{1. Chọn phiên bản}\\Tải mô tả ảnh khớp\\đúng loại CPU đích};
+    \node[bx] (p2) at (3.65,0) {\textbf{2. Tải \& kiểm tra}\\Tự nối tiếp khi rớt mạng,\\đối chiếu mã băm};
+    \node[ok] (p3) at (7.3,0) {\textbf{3. Chặn phình đĩa}\\Giới hạn 200.000 mục,\\tối đa 4 GiB};
+    \node[bx] (p4) at (10.95,0) {\textbf{4. Gộp thành rootfs}\\Ghép các lớp thành\\một thư mục chạy ngay};
     \draw[arr] (p1) -- (p2); \draw[arr] (p2) -- (p3); \draw[arr] (p3) -- (p4);
   \end{tikzpicture}
-  \vskip0.58em
+  \vskip1.15em
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
-      \begin{block}{Bộ nhớ đệm lớp và an toàn eMMC}
-        \footnotesize
-        \begin{itemize}\setlength{\itemsep}{4pt}
-          \item Lưu mỗi image thành rootfs gộp sẵn dưới \texttt{/var/lib/minicontainer/images/}, kèm bộ nhớ đệm từng lớp theo SHA-256 để tránh tải trùng.
-          \item Tự nối tiếp phần tải dở trên mạng yếu, từ chối nút thiết bị lạ hoặc đường dẫn thoát gốc, áp trần giải nén 200.000 mục / 4 GiB chống tràn flash 16 GB.
+      \hustcard[hustcrimson]{Lưu đệm thông minh và bảo vệ bộ nhớ 16 GB}{
+        \vspace{6pt}
+        \begin{itemize}\setlength{\itemsep}{11pt}
+          \item Mỗi ảnh được gộp sẵn thành một thư mục để chạy ngay; lưu đệm từng lớp dùng chung giúp tránh tải lại nhiều lần.
+          \item Mạng yếu tự tải tiếp từ chỗ đứt, chặn tệp lạ thoát ra ngoài và đặt trần giải nén để bảo vệ bộ nhớ flash eMMC 16 GB.
         \end{itemize}
-      \end{block}
+        \vspace{8pt}
+      }
     \end{column}
     \begin{column}{0.48\textwidth}
-      \begin{block}{Xây dựng Dockerfile và danh mục 16 ứng dụng}
-        \footnotesize
-        \begin{itemize}\setlength{\itemsep}{4pt}
-          \item Hỗ trợ 8 chỉ thị thiết yếu \texttt{FROM, COPY, RUN, ENV, WORKDIR, EXPOSE, CMD, ENTRYPOINT} chạy trong mount namespace riêng kèm cache băm FNV-1a.
-          \item Tích hợp danh mục \texttt{apps.json} 16 ứng dụng đã kiểm thử kèm mức RAM tối thiểu khuyến nghị cho TV Box.
+      \hustcard[hustnavy]{Tự dựng ảnh bằng Dockerfile và danh mục sẵn}{
+        \vspace{6pt}
+        \begin{itemize}\setlength{\itemsep}{11pt}
+          \item Hỗ trợ 8 lệnh dựng ảnh phổ biến (FROM, COPY, RUN, ENV, WORKDIR, EXPOSE, CMD, ENTRYPOINT) kèm lưu đệm bước đã chạy.
+          \item Kèm sẵn danh mục 16 ứng dụng thông dụng đã thử nghiệm cùng mức RAM gợi ý cho TV Box.
         \end{itemize}
-      \end{block}
-    \end{column}
-  \end{columns}
-\end{frame}
-
-%% Slide III.17: Tong hop quyet dinh thiet ke kien truc (DUA VAO CUOI CHUONG III!)
-\begin{frame}[t]{Tổng hợp các quyết định kiến trúc cốt lõi (Tại sao chọn X thay vì Y?)}
-  \begin{columns}[T]
-    \begin{column}{0.48\textwidth}
-      \hustcard[hustcrimson]{1. Chọn \texttt{chroot} thay vì \texttt{pivot\_root}}{
-        Trên nhân \texttt{6.18.38-meson64} của TV Box, lời gọi \texttt{pivot\_root} trả lỗi \texttt{EPERM} bên trong user namespace. Kết hợp \texttt{MS\_PRIVATE} + \texttt{chroot} + tước \texttt{CAP\_SYS\_CHROOT} + Seccomp chặn \texttt{mount}/\texttt{umount2}/\texttt{pivot\_root} vẫn bảo đảm chống thoát gốc.
-      }
-      \vskip0.42em
-      \hustcard[hustnavy]{2. Chọn rootfs gộp sẵn thay vì \texttt{OverlayFS}}{
-        TV Box chỉ có 1,8 GB RAM, 0 Swap. Gộp sẵn lớp vào kho ảnh giúp lúc chạy gọi \texttt{chroot} trực tiếp, không tốn RAM gắn lớp phủ và ổn định trên mọi phân vùng ext4 (đánh đổi tốn thêm dung lượng đĩa khi nhiều ảnh chung nền).
-      }
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \hustcard[teal!80!black]{3. Chọn BPF thuần + 1 bảng \texttt{sc\_names[]} thay vì \texttt{libseccomp}}{
-        Không kéo theo thư viện phụ thuộc ngoài khi biên dịch tĩnh \texttt{musl} cho 4 CPU, giữ gọn tệp nhị phân dưới 360 KiB. Một bảng 310 mục trong \texttt{seccomp.c} dùng chung cho 5 kiến trúc giúp bảo trì tại một nguồn duy nhất.
-      }
-      \vskip0.42em
-      \hustcard[hustamber!90!black]{4. Chọn giám sát ngắn hạn thay vì daemon}{
-        Docker trên TV Box chiếm cố định \textbf{213 MB RAM} ($\sim$12\%) và khởi động \textbf{2,076 s}. Tiến trình giám sát ngắn hạn chỉ dùng \textbf{568--596 KiB RSS} khi container chạy, tự dọn sạch rồi thoát về \textbf{0 MB RAM}, khởi động còn \textbf{63 ms}.
+        \vspace{8pt}
       }
     \end{column}
   \end{columns}
@@ -1251,36 +1280,34 @@
     \begin{column}{0.53\textwidth}
       \footnotesize
       \textbf{Sáu môi trường kiểm thử thực tế:}
-      \vskip0.28em
-      \scriptsize
+      \vskip0.35em
       \renewcommand{\arraystretch}{1.14}
-      \setlength{\extrarowheight}{0.6pt}
-      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.25cm}|>{\centering\arraybackslash}m{1.15cm}|X|}
+      \setlength{\extrarowheight}{0.4pt}
+      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.45cm}|>{\centering\arraybackslash}m{1.25cm}|X|}
         \hline
         \husttblhdr{Thiết bị / Nền} & \husttblhdr{CPU} & \husttblhdr{Vai trò trong đánh giá} \\
         \hline
         TV Box S905W & aarch64 & Đích chính, 1,8 GB RAM, nhân 6.18.38 \\
         \hline
-        Laptop Ubuntu 22 & x86\_64 & Biên dịch musl, đối chứng Docker, ship \\
+        Laptop Ubuntu 22 & x86\_64 & Biên dịch, đối chứng Docker, chuyển gói \\
         \hline
-        Fedora Server 44 & x86\_64 & Máy chủ 7,7 GB RAM, nhân 7.2.9 nhận ship \\
+        Fedora Server 44 & x86\_64 & Máy chủ 7,7 GB RAM, nhân 7.2.9 nhận gói \\
         \hline
-        Jetson Nano & aarch64 & Nhân 4.9 thiếu cgroup v2 kiểm tra \texttt{check} \\
+        Jetson Nano & aarch64 & Nhân 4.9 thiếu cgroup v2 thử báo lỗi \\
         \hline
         Mac qua Lima & aarch64 & Máy ảo Linux ARM kiểm thử lõi \\
         \hline
-        Windows WSL2 & x86\_64 & Môi trường Linux trên Windows kiểm thử lõi \\
+        Windows WSL2 & x86\_64 & Môi trường Linux trên Windows \\
         \hline
       \end{tabularx}
     \end{column}
     \begin{column}{0.44\textwidth}
       \footnotesize
-      \textbf{Kích thước tệp tĩnh musl CI (25/12/2026):}
-      \vskip0.28em
-      \scriptsize
-      \renewcommand{\arraystretch}{1.44}
-      \setlength{\extrarowheight}{0.8pt}
-      \begin{tabularx}{\linewidth}{|>{\husttblkey\centering\arraybackslash}m{1.30cm}|>{\centering\arraybackslash}m{1.70cm}|>{\centering\arraybackslash}X|}
+      \textbf{Kích thước tệp chạy tĩnh CI (25/12/2026):}
+      \vskip0.35em
+      \renewcommand{\arraystretch}{1.68}
+      \setlength{\extrarowheight}{0.7pt}
+      \begin{tabularx}{\linewidth}{|>{\husttblkey\centering\arraybackslash}m{1.40cm}|>{\centering\arraybackslash}m{1.85cm}|>{\centering\arraybackslash}X|}
         \hline
         \husttblhdr{CPU} & \husttblhdr{Kích thước} & \husttblhdr{So ngưỡng 360 KiB} \\
         \hline
@@ -1295,34 +1322,33 @@
       \end{tabularx}
     \end{column}
   \end{columns}
-  \vskip0.42em
-  \hustcard[teal!80!black]{Nhận xét triển khai}{
-    Toàn bộ mã nguồn C11 biên dịch thành một tệp tĩnh duy nhất dưới ngưỡng cứng \textbf{360 KiB (368.640 B)} cho cả 4 kiến trúc, bản lớn nhất (\texttt{aarch64}) còn dư \textbf{34.880 B}, không phụ thuộc thư viện động trên máy đích (Buildroot cục bộ 362.368 B chỉ tham chiếu).
-  }
+  \vskip0.45em
+  \footnotesize
 \end{frame}
 
 %% Slide IV.2: Doi chieu bay yeu cau thiet ke
 \begin{frame}[t]{Đối chiếu bảy yêu cầu thiết kế}
+  \vskip0.10em
   \footnotesize
-  \renewcommand{\arraystretch}{1.18}
-  \setlength{\extrarowheight}{0.9pt}
-  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{3.2cm}|>{\centering\arraybackslash}m{2.15cm}|X|}
+  \renewcommand{\arraystretch}{1.28}
+  \setlength{\extrarowheight}{0.8pt}
+  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{3.35cm}|>{\centering\arraybackslash}m{2.25cm}|X|}
     \hline
-    \husttblhdr{Yêu cầu thiết kế} & \husttblhdr{Mức độ đạt} & \husttblhdr{Kết quả đo kiểm chứng thực tế (nguồn \texttt{VERIFICATION\_LOG.md})} \\
+    \husttblhdr{Yêu cầu thiết kế} & \husttblhdr{Mức độ đạt} & \husttblhdr{Kết quả đo kiểm chứng thực tế} \\
     \hline
-    1. Không dịch vụ nền & \textcolor{teal!80!black}{\textbf{Đạt}} & 0 KB RAM và 0 tiến trình rảnh, giám sát RSS 568--596 KiB, 0 rác rò rỉ sau 100 chu kỳ (16/12) \\
+    1. Không dịch vụ nền & \textcolor{teal!80!black}{\textbf{Đạt}} & Tốn 0 KB RAM khi rảnh; lúc chạy giám sát chỉ dùng 568--596 KiB, 0 rác sau 100 chu kỳ (16/12) \\
     \hline
-    2. Khởi động $<$ 500 ms & \textcolor{teal!80!black}{\textbf{Đạt}} & Trung vị TV Box 63--64 ms trên 1.000 lượt, nhanh hơn Docker 26 lần qua 20 lượt xen kẽ (16/12) \\
+    2. Khởi động dưới 500 ms & \textcolor{teal!80!black}{\textbf{Đạt}} & Trung vị TV Box 63--64 ms (1.000 lượt), nhanh hơn Docker 26 lần qua 20 lượt xen kẽ (16/12) \\
     \hline
-    3. Cô lập và bảo vệ & \textcolor{teal!80!black}{\textbf{Đạt}} & Tách đủ 6 namespace, ánh xạ $0 \to 65534$, 4 lớp bảo vệ, chặn thoát gốc, 21 cấm + 234 strict (khớp 5 CPU) \\
+    3. Cô lập và bảo vệ & \textcolor{teal!80!black}{\textbf{Đạt}} & Tách 6 vùng cô lập, 4 lớp bảo vệ, chặn thoát gốc, 21 lệnh cấm + 234 lệnh cho phép (khớp 5 CPU) \\
     \hline
-    4. Kiểm soát tài nguyên & \textcolor{hustorange!90!black}{\textbf{Đạt một phần}} & RAM, CPU, PID, IO 5,062 s (16/12) đạt chuẩn; đĩa \texttt{nftw} dừng ở 1,4 MB trễ 1 s (1.5.x) \\
+    4. Kiểm soát tài nguyên & \textcolor{hustorange!90!black}{\textbf{Đạt một phần}} & RAM, CPU, PID, tốc độ đĩa 5,062 s (16/12) đạt chuẩn; dung lượng đĩa dừng ở 1,4 MB (trễ 1 s) \\
     \hline
-    5. Nhị phân $<$ 360 KiB & \textcolor{teal!80!black}{\textbf{Đạt}} & 4 kiến trúc CI musl đạt \textbf{309.160--333.760 B} (301,9--325,9 KiB), dư 34.880 B (25/12) \\
+    5. Nhị phân dưới 360 KiB & \textcolor{teal!80!black}{\textbf{Đạt}} & Cả 4 loại CPU đạt \textbf{309.160--333.760 B} (301,9--325,9 KiB), bản lớn nhất còn dư 34.880 B (25/12) \\
     \hline
-    6. OCI và đa CPU & \textcolor{teal!80!black}{\textbf{Đạt}} & Tải OCI kiểm SHA-256; \texttt{TEST\_HEAVY} 7/7 và 6/6 (0 ELF lạ); ship ma trận 25/25, khứ hồi kho trống đạt \\
+    6. Ảnh OCI và đa CPU & \textcolor{teal!80!black}{\textbf{Đạt}} & Tải ảnh kiểm tra SHA-256; bài nặng 7/7 và 6/6 (0 tệp lạ); chuyển gói 25/25, khứ hồi kho trống đạt \\
     \hline
-    7. Dễ dùng, chẩn đoán & \textcolor{teal!80!black}{\textbf{Đạt}} & \texttt{check} báo đúng mục thiếu trên Jetson Nano; \texttt{smoke-ui} 36/0/0 root (25/12), PTY \texttt{sudo} 15/15 (20/12) \\
+    7. Dễ dùng, chẩn đoán & \textcolor{teal!80!black}{\textbf{Đạt}} & Tự báo đúng mục thiếu trên Jetson Nano; giao diện 36/0/0 (25/12), tương tác sudo 15/15 (20/12) \\
     \hline
   \end{tabularx}
 \end{frame}
@@ -1336,8 +1362,8 @@
         \begin{axis}[
           ybar,
           width=\linewidth,
-          height=5.05cm,
-          bar width=16pt,
+          height=5.35cm,
+          bar width=18pt,
           ylabel={\scriptsize Khởi động lạnh P50 (ms)},
           symbolic x coords={TV Box, Laptop},
           xtick=data,
@@ -1355,18 +1381,18 @@
           \legend{Docker, minicontainer}
         \end{axis}
       \end{tikzpicture}
-      \par\vspace{0.2em}
-      {\scriptsize Đối chứng 20 lượt xen kẽ giữa Docker và minicontainer (TV Box \& Laptop)}
+      \par\vspace{0.3em}
+      {\scriptsize Đối chứng 20 lượt xen kẽ giữa Docker và minicontainer}
     \end{column}
     \begin{column}{0.50\textwidth}
       \footnotesize
-      \vspace{0.1em}
       \textbf{Độ ổn định qua 1.000 lượt chạy (16/12/2026):}
-      \vskip0.4em
-      \renewcommand{\arraystretch}{1.35}
-      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}X|>{\centering\arraybackslash}m{1.25cm}|>{\centering\arraybackslash}m{1.25cm}|>{\centering\arraybackslash}m{1.25cm}|}
+      \vskip0.45em
+      \renewcommand{\arraystretch}{1.52}
+      \setlength{\extrarowheight}{0.8pt}
+      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}X|>{\centering\arraybackslash}m{1.30cm}|>{\centering\arraybackslash}m{1.30cm}|>{\centering\arraybackslash}m{1.30cm}|}
         \hline
-        \husttblhdr{Thiết bị đo} & \husttblhdr{P50} & \husttblhdr{P95} & \husttblhdr{P99} \\
+        \husttblhdr{Thiết bị đo} & \husttblhdr{Trung vị} & \husttblhdr{Mức 95\%} & \husttblhdr{Mức 99\%} \\
         \hline
         TV Box S905W & 63 ms & 73 ms & 78 ms \\
         \hline
@@ -1375,12 +1401,13 @@
         Laptop x86\_64 & 3 ms & 5 ms & 6 ms \\
         \hline
       \end{tabularx}
-      \vskip0.65em
+      \vskip0.85em
       \textbf{Nhận xét hiệu năng và bộ nhớ:}
-      \begin{itemize}\setlength{\itemsep}{4.5pt}
-        \item \textbf{Tốc độ vượt trội:} Khởi động nhanh hơn Docker \textbf{26 lần} trên TV Box; P99 (78 ms) bám sát P50 (63 ms).
-        \item \textbf{Tiết kiệm RAM tuyệt đối:} Khi rảnh tốn \textbf{0 KB} và 0 tiến trình so với \textbf{213 MB} của Docker.
-        \item \textbf{Giám sát siêu nhẹ:} Bộ nhớ vật lý RSS chỉ \textbf{568--596 KiB}, nhỏ hơn ngưỡng mục tiêu 1 MB.
+      \vskip0.3em
+      \begin{itemize}\setlength{\itemsep}{8pt}
+        \item \textbf{Khởi động nhanh hơn 26 lần:} Trên TV Box, 99\% lượt chạy đều hoàn tất dưới \textbf{78 ms}.
+        \item \textbf{Không tốn RAM khi rảnh:} \textbf{0 KB} và 0 tiến trình nền, so với \textbf{213 MB} của Docker.
+        \item \textbf{Giám sát siêu nhẹ:} Khi container chạy chỉ dùng \textbf{568--596 KiB} bộ nhớ.
       \end{itemize}
     \end{column}
   \end{columns}
@@ -1388,27 +1415,30 @@
 
 %% Slide IV.4: Kiem chung gioi han tai nguyen va do ben
 \begin{frame}[t]{Kiểm chứng giới hạn tài nguyên và độ bền}
+  \vskip0.10em
   \footnotesize
-  \renewcommand{\arraystretch}{1.28}
-  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.65cm}|>{\raggedright\arraybackslash}m{3.95cm}|X|}
+  \renewcommand{\arraystretch}{1.30}
+  \setlength{\extrarowheight}{0.8pt}
+  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.75cm}|>{\raggedright\arraybackslash}m{4.05cm}|X|}
     \hline
-    \husttblhdr{Tài nguyên} & \husttblhdr{Kịch bản thử vượt ngưỡng} & \husttblhdr{Kết quả thực đo quan sát được} \\
+    \husttblhdr{Tài nguyên} & \husttblhdr{Kịch bản thử vượt ngưỡng} & \husttblhdr{Kết quả thực đo} \\
     \hline
-    Bộ nhớ RAM & Trần 30 MB, cấp phát 50 MB & TV Box không Swap dừng ngay mã OOM 137; laptop có Swap ghìm ở 32 MB \\
+    Bộ nhớ RAM & Đặt trần 30 MB, đòi cấp 50 MB & TV Box không bộ nhớ đệm dừng ngay do hết RAM (mã 137); laptop ghìm ở 32 MB \\
     \hline
-    CPU & Trần 20\%, vòng lặp vô hạn & Tỷ lệ dùng thực tế ổn định xấp xỉ 20\% một nhân CPU \\
+    CPU & Đặt trần 20\%, chạy vòng lặp nặng & Tỷ lệ dùng thực tế ổn định xấp xỉ 20\% một nhân CPU \\
     \hline
-    Số tiến trình & Trần 16, kịch bản fork-bomb & Từ chối tạo thêm tại ngưỡng bằng lỗi \texttt{EAGAIN}, máy chủ phản hồi mượt \\
+    Số tiến trình & Đặt trần 16, thử nhân bản liên tục & Bị chặn ngay tại ngưỡng 16; máy chủ vẫn phản hồi mượt \\
     \hline
-    Băng thông đĩa & Trần 1 MB/s, ghi 5 MB & Hoàn tất sau đúng \textbf{5,062 giây} (16/12/2026), khớp sát hạn mức \\
+    Tốc độ đọc/ghi & Đặt trần 1 MB/s, ghi tệp 5 MB & Hoàn tất sau đúng \textbf{5,062 giây} (16/12/2026), bám sát hạn mức \\
     \hline
-    Dung lượng đĩa & Trần 1 MB, ghi liên tục & Dừng sau khoảng 3 giây ở mức \textbf{1,4 MB} theo chu kỳ \texttt{nftw} 1 giây \\
+    Dung lượng đĩa & Đặt trần 1 MB, ghi dữ liệu liên tục & Dừng sau khoảng 3 giây ở mức \textbf{1,4 MB} (chu kỳ kiểm tra 1 giây) \\
     \hline
   \end{tabularx}
-  \vskip0.55em
-  \begin{itemize}\setlength{\itemsep}{4.5pt}
-    \item \textbf{Khớp sát lý thuyết:} Bốn giới hạn trong nhân bám chính xác ngưỡng đặt; độ vượt 0,4 MB ở đĩa khớp cận trên ước lượng $0{,}47\,\text{MB/s} \times 1\,\text{s}$.
-    \item \textbf{Độ bền thu hồi:} 100 chu kỳ vòng đời và 20 lần ngắt \texttt{SIGINT} trên 3 máy (16/12) đều đạt \textbf{0 cgroup sót}; thử dài hạn 6.000 vòng trên TV Box chỉ dao động 102 kB RAM khả dụng.
+  \vskip0.48em
+  \footnotesize
+  \begin{itemize}\setlength{\itemsep}{6pt}
+    \item \textbf{Bám sát ngưỡng đặt:} Bốn giới hạn trong nhân chặn chính xác; độ vượt 0,4 MB ở dung lượng đĩa khớp với tốc độ ghi nhân chu kỳ kiểm 1 giây.
+    \item \textbf{Thu dọn sạch sẽ:} 100 chu kỳ bật/tắt và 20 lần ngắt Ctrl-C trên 3 máy (16/12) đều để lại \textbf{0 rác tài nguyên}; thử 6.000 vòng trên TV Box chỉ dao động 102 kB RAM.
   \end{itemize}
 \end{frame}
 
@@ -1416,46 +1446,46 @@
 \begin{frame}[t]{Kết quả các bộ kiểm thử tự động và khứ hồi thực tế}
   \begin{columns}[T]
     \begin{column}{0.53\textwidth}
-      \scriptsize
-      \renewcommand{\arraystretch}{1.08}
-      \setlength{\extrarowheight}{0.35pt}
-      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{3.35cm}|>{\centering\arraybackslash}X|}
+      \footnotesize
+      \textbf{Các bộ kiểm thử tự động:}
+      \vskip0.30em
+      \renewcommand{\arraystretch}{1.32}
+      \setlength{\extrarowheight}{0.6pt}
+      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{3.75cm}|>{\centering\arraybackslash}X|}
         \hline
-        \husttblhdr{Bộ kiểm thử (môi trường / ngày)} & \husttblhdr{Đạt / lỗi / bỏ qua} \\
+        \husttblhdr{Bộ kiểm thử (ngày đo)} & \husttblhdr{Đạt / lỗi / bỏ qua} \\
         \hline
-        \texttt{test.sh} TV Box S905W (16/12) & \textbf{166 / 0 / 1} (0 rác) \\
+        Kiểm thử TV Box S905W (16/12) & \textbf{166 / 0 / 1} \\
         \hline
-        \texttt{local-test.sh} Laptop (25/12) & \textbf{168 / 0 / 4} (T7: 15 ms) \\
+        Kiểm thử Laptop (25/12) & \textbf{168 / 0 / 4} \\
         \hline
-        \texttt{test-compat.sh} 3 máy Linux & \textbf{13 / 0 / 1} cả 3 máy \\
+        Tương thích 3 máy Linux & \textbf{13 / 0 / 1} mỗi máy \\
         \hline
-        \texttt{smoke-docker.sh} 4 máy (25/12) & \textbf{23 / 0} (cả Jetson) \\
+        Kiểm tra nhanh 4 máy (25/12) & \textbf{23 / 0} (cả Jetson) \\
         \hline
-        \texttt{smoke-ui.sh} root / user & \textbf{36/0/0} · \textbf{35/0/1} \\
+        Giao diện root / thường & \textbf{36/0/0} · \textbf{35/0/1} \\
         \hline
-        Ma trận ship 3 CPU \& \texttt{demo03} (24/12) & \textbf{25/25} · \textbf{17/17} đạt \\
+        Chuyển gói 3 CPU (24/12) & \textbf{25/25} · \textbf{17/17} \\
         \hline
-        PTY tương tác dưới \texttt{sudo} (20/12) & \textbf{15 / 15} ca đạt \\
+        Tương tác dưới sudo (20/12) & \textbf{15 / 15} \\
         \hline
       \end{tabularx}
-      \vskip0.24em
-      \hustcard[hustnavy]{An toàn trên phần cứng thiếu chuẩn (Jetson Nano 4.9)}{
-        \texttt{check} báo đúng thiếu cgroup v2, \texttt{run} từ chối tường minh, chuyển gói \texttt{box2d2} hai chiều khớp SHA-256 100\%.
-      }
+      \vskip0.45em
+      \scriptsize
     \end{column}
     \begin{column}{0.44\textwidth}
       \footnotesize
-      \textbf{Khứ hồi TUI thật Laptop $\leftrightarrow$ TV Box (25/12):}
-      \vskip0.28em
+      \textbf{Thử thực tế 2 chiều Laptop $\leftrightarrow$ TV Box (25/12):}
+      \vskip0.40em
       \centering
       \begin{tikzpicture}[
-        st/.style={rectangle, draw=hustnavy, fill=hustnavy!7, rounded corners=2.5pt, text width=5.45cm, align=left, font=\scriptsize, inner sep=4.5pt},
-        ok/.style={rectangle, draw=teal!80!black, fill=teal!10, rounded corners=2.5pt, text width=5.45cm, align=left, font=\scriptsize, inner sep=4.5pt},
+        st/.style={rectangle, draw=hustnavy, fill=hustnavy!7, rounded corners=2.5pt, text width=5.45cm, minimum height=1.22cm, align=left, font=\scriptsize, inner sep=5pt},
+        ok/.style={rectangle, draw=teal!80!black, fill=teal!10, rounded corners=2.5pt, text width=5.45cm, minimum height=1.26cm, align=left, font=\scriptsize, inner sep=5pt},
         arr/.style={-{Stealth[length=2mm]}, thick, hustcrimson}
       ]
-        \node[st] (r1) at (0, 0) {\textbf{Bước 1 · Laptop x86\_64:} Tạo \texttt{demo\_v2}, ghi \texttt{/app/laptop.txt}, cài \texttt{nano} qua TUI, đóng gói 2 CPU vào \texttt{\textasciitilde/ship/} của user.};
-        \node[st] (r2) at (0, -1.72) {\textbf{Bước 2 · TV Box aarch64 (kho 0 ảnh):} \texttt{Unpack} tự cài \texttt{nano 7.2} native, đọc \texttt{laptop.txt}, ghi \texttt{tvbox.txt}; pack offline + tải nền 2 CPU qua \texttt{image-ref} trong 29 s.};
-        \node[ok] (r3) at (0, -3.56) {\textbf{Bước 3 · Laptop x86\_64 (kho 0 ảnh):} Tự cài \texttt{nano 7.2} native x86\_64, đọc đủ 2 tệp; \texttt{rm -f} xoá sạch \textbf{12/12} tệp state, \textbf{0} container ma, \textbf{0} mount rò.};
+        \node[st] (r1) at (0, 0) {\textbf{Bước 1 · Laptop x86\_64:} Tạo container, ghi tệp laptop.txt, cài thêm nano từ Menu rồi đóng gói 2 loại CPU vào \textasciitilde/ship/.};
+        \node[st] (r2) at (0, -2.02) {\textbf{Bước 2 · TV Box aarch64 (kho trống):} Tự cài nano 7.2 bản địa, đọc laptop.txt, ghi tvbox.txt rồi đóng gói ngược (tải nền 29 s).};
+        \node[ok] (r3) at (0, -4.08) {\textbf{Bước 3 · Laptop x86\_64 (kho trống):} Tự cài nano 7.2 bản địa, đọc đủ 2 tệp; xoá sạch \textbf{12/12} tệp trạng thái, \textbf{0} container ma.};
         \draw[arr] (r1.south) -- (r2.north);
         \draw[arr] (r2.south) -- (r3.north);
       \end{tikzpicture}
@@ -1464,16 +1494,18 @@
 \end{frame}
 
 %% Slide IV.6: Chay ung dung nang hai chieu da CPU
-\begin{frame}[t]{Chạy ứng dụng nặng hai chiều đa CPU (16/12/2026)}
+\begin{frame}[t]{Chạy ứng dụng nặng hai chiều đa CPU }
+  \vskip0.10em
   \footnotesize
-  \renewcommand{\arraystretch}{1.28}
-  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.65cm}|>{\centering\arraybackslash}m{1.45cm}|>{\centering\arraybackslash}m{1.5cm}|>{\raggedright\arraybackslash}m{4.15cm}|X|}
+  \renewcommand{\arraystretch}{1.52}
+  \setlength{\extrarowheight}{1.1pt}
+  \begin{tabularx}{\textwidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.65cm}|>{\centering\arraybackslash}m{1.55cm}|>{\centering\arraybackslash}m{1.55cm}|>{\raggedright\arraybackslash}m{4.15cm}|X|}
     \hline
     \husttblhdr{Bài thử nghiệm} & \husttblhdr{Gói nén} & \husttblhdr{RAM đỉnh} & \husttblhdr{Laptop sang TV Box} & \husttblhdr{TV Box sang Fedora} \\
     \hline
     scikit-learn & 226 MiB & 123 MiB & Đạt, độ chính xác 0,9345 & Đạt, 946 chuẩn và 0 lạ \\
     \hline
-    PyTorch CPU & 520 MiB & 147 MiB & Đạt, khớp 100\%, 17/17 ELF & Không chạy trên TV Box \\
+    PyTorch CPU & 520 MiB & 147 MiB & Đạt, khớp 100\%, 17/17 tệp & Không chạy trên TV Box \\
     \hline
     ONNX Runtime & 194 MiB & 55 MiB & Đạt, sai lệch tối đa 0,0 & Đạt, 772 chuẩn và 0 lạ \\
     \hline
@@ -1488,9 +1520,9 @@
     \textbf{Tổng kết} & \textbf{--} & \textbf{--} & \textbf{7 trên 7 bài đạt} & \textbf{6 trên 6 bài đạt} \\
     \hline
   \end{tabularx}
-  \vskip0.5em
+  \vskip0.75em
   {\centering\footnotesize
-  \textcolor{hustcrimson}{\textbf{Kết luận:}} Chạy trực tiếp không giả lập, 198/198 thư viện scikit-learn và toàn bộ gói sang Fedora sạch 0 tệp ELF ngoại lai; bài TensorFlow được bỏ qua trên TV Box do vượt trần 1,8 GB RAM.\par}
+  \textcolor{hustcrimson}{\textbf{Kết luận:}} Chạy trực tiếp không giả lập, 198/198 thư viện scikit-learn và toàn bộ gói sang Fedora sạch 0 tệp khác loại CPU; bài TensorFlow bỏ qua trên TV Box vì vượt trần 1,8 GB RAM.\par}
 \end{frame}
 
 %% Slide IV.7: Do tin cay, gioi han do va su co da xu ly
@@ -1498,30 +1530,28 @@
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
       \begin{block}{Giới hạn phạm vi đo đạc}
-        \scriptsize
-        \begin{itemize}\setlength{\itemsep}{3pt}
-          \item \textbf{Phần cứng nhúng:} Thử nghiệm chính trên một bo mạch S905W; \texttt{armv7l} và \texttt{riscv64} mới qua CI và \texttt{qemu-user}.
-          \item \textbf{Đối chứng Docker:} Đo thời gian khởi động lạnh và RAM rảnh, không đánh giá thông lượng ứng dụng bên trong.
-          \item \textbf{Độ dài \& nền tảng:} Bài 6.000 vòng đo trên nền lõi ban đầu; 24 giờ dừng ở 1.000 vòng; bản vá cuối chọn sẵn CPU chưa chạy lại trên Mac thật.
-          \item \textbf{Nhánh \texttt{apt-get}:} Khứ hồi 25/12 kiểm chứng trên Alpine (\texttt{apk}); nhánh \texttt{apt-get} có trong mã nguồn nhưng chưa có log đo riêng.
+        \footnotesize
+        \begin{itemize}\setlength{\itemsep}{8pt}
+          \item \textbf{Phần cứng nhúng:} Thử nghiệm chính trên một bo mạch S905W; armv7l và riscv64 mới kiểm qua CI.
+          \item \textbf{Đối chứng Docker:} Đo thời gian khởi động lạnh và RAM rảnh, chưa so hiệu năng ứng dụng bên trong.
+          \item \textbf{Thời gian chạy bền:} Bài 6.000 vòng đo trên nền lõi ban đầu; lượt 24 giờ dừng ở 1.000 vòng.
+          \item \textbf{Nhánh apt-get:} Đã thử thực tế trên Alpine (apk); nhánh Debian/Ubuntu chưa có nhật ký đo riêng.
         \end{itemize}
       \end{block}
     \end{column}
     \begin{column}{0.48\textwidth}
       \begin{alertblock}{Ba nhóm sự cố kỹ thuật đã xử lý}
-        \scriptsize
-        \begin{itemize}\setlength{\itemsep}{3.5pt}
-          \item \textbf{Nhân và namespace:} Dời gắn \texttt{/proc} sau \texttt{chroot}, đặt gốc \texttt{MS\_PRIVATE}, hạ quyền và Seccomp cuối cùng, thay \texttt{pivot\_root} bằng \texttt{chroot}.
-          \item \textbf{Vòng đời và tín hiệu:} Kiểm trạng thái \texttt{Z} sau 740 vòng, chỉ đặt cờ trong \texttt{Ctrl-C} (async-signal-safe), gọi \texttt{setsid()} tránh \texttt{SIGHUP} và tách ống log khỏi SSH.
-          \item \textbf{Mạng và hệ thống tệp:} Nạp DNS động kèm \texttt{route\_localnet} cho \texttt{mcbr0}, bổ sung \texttt{mount\_setattr} syscall 442 và kiểm tra quyền \texttt{o+x} trước \texttt{clone}.
+        \footnotesize
+        \begin{itemize}\setlength{\itemsep}{9pt}
+          \item \textbf{Cô lập và đổi gốc:} Gắn /proc sau khi đổi gốc, cắt lan truyền thư mục, đặt lọc lệnh ngay cuối và đổi sang chroot cho hợp nhân TV Box.
+          \item \textbf{Vòng đời và tín hiệu:} Phát hiện tiến trình đã thoát còn sót, xử lý Ctrl-C an toàn và tách container chạy nền khỏi phiên SSH.
+          \item \textbf{Mạng và quyền tệp:} Tự nạp DNS, mở đường định tuyến vòng lặp cho cầu ảo và kiểm tra quyền đi qua thư mục trước khi chạy.
         \end{itemize}
       \end{alertblock}
     \end{column}
   \end{columns}
-  \vskip0.25em
-  \hustcard[teal!80!black]{Nguyên tắc báo cáo minh bạch}{
-    Mọi kết luận chỉ dựa trên số đo đã ghi trong \texttt{progress/VERIFICATION\_LOG.md}; các hạng mục chưa đo lại trên máy thật được nêu rõ phạm vi thay vì suy diễn.
-  }
+  \vskip0.85em
+  \footnotesize
 \end{frame}
 
 %% =====================================================================
@@ -1534,37 +1564,36 @@
 \begin{frame}[t]{Tổng kết, hạn chế và hướng phát triển}
   \begin{columns}[T]
     \begin{column}{0.43\textwidth}
-      \begin{block}{Tổng kết kết quả đạt được}
+      \begin{block}{Kết quả đạt được}
         \footnotesize
-        \begin{itemize}\setlength{\itemsep}{3pt}
-          \item Hoàn thiện \textbf{minicontainer v2.5.0} bằng C11 thành 1 tệp tĩnh \textbf{309.160--333.760 B (302--326 KiB)}.
-          \item Lúc rảnh tiêu thụ \textbf{0 MB RAM} và 0 tiến trình, giám sát chỉ dùng \textbf{0,5--0,6 MB}.
-          \item Khởi động trung vị \textbf{63 ms}, nhanh hơn Docker khoảng \textbf{26 lần} trên TV Box.
-          \item Đáp ứng đầy đủ \textbf{6/7} yêu cầu thiết kế (một phần ở hạn mức đĩa), đạt 0 lỗi và 0 rò rỉ.
-          \item Tải ảnh OCI, cài gói từ Menu, workspace \texttt{/app}, 1 bảng Seccomp 310 tên dùng chung 5 CPU.
-          \item Chuyển ứng dụng hai chiều \texttt{x86\_64} $\leftrightarrow$ \texttt{aarch64} không giả lập, kho trống vẫn ship tiếp.
+        \begin{itemize}\setlength{\itemsep}{8pt}
+          \item Hoàn thiện công cụ trong \textbf{một tệp duy nhất}, nhỏ gọn (\textbf{302--326 KiB}).
+          \item Khi không dùng tốn \textbf{0 MB RAM}; lúc chạy chỉ dùng \textbf{0,5--0,6 MB} để theo dõi.
+          \item Khởi động rất nhanh (\textbf{63 ms} trên TV Box), nhanh hơn Docker \textbf{26 lần}.
+          \item Đạt \textbf{6/7} yêu cầu đề ra (hạn mức đĩa đạt một phần), không lỗi và dọn sạch sau khi tắt.
+          \item Tải ảnh từ Docker Hub, cài gói ngay trên Menu và chuyển ứng dụng giữa hai loại chip không cần giả lập.
         \end{itemize}
       \end{block}
     \end{column}
     \begin{column}{0.54\textwidth}
       \footnotesize
-      \vspace{0.1em}
-      \renewcommand{\arraystretch}{1.24}
-      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{2.95cm}|X|}
+      \renewcommand{\arraystretch}{1.48}
+      \setlength{\extrarowheight}{1.0pt}
+      \begin{tabularx}{\linewidth}{|>{\husttblkey\raggedright\arraybackslash}m{3.05cm}|X|}
         \hline
-        \husttblhdr{Hạn chế hiện tại} & \husttblhdr{Hướng phát triển tương ứng} \\
+        \husttblhdr{Hạn chế hiện tại} & \husttblhdr{Hướng phát triển} \\
         \hline
-        Giám sát đĩa \texttt{nftw} trễ $\sim$1 giây & Chuyển sang hạn mức hệ thống tệp khi nhân hỗ trợ \\
+        Kiểm tra đĩa trễ khoảng 1 giây & Dùng hạn mức sẵn có khi hệ điều hành hỗ trợ \\
         \hline
-        Cần root máy chủ và 1 UID & Ánh xạ nhiều UID liên tiếp và uỷ quyền cgroup \\
+        Vẫn cần quyền quản trị (root) & Hỗ trợ chạy an toàn bằng tài khoản thường \\
         \hline
-        Kho gộp lớp, chỉ kiểm SHA-256 & Nâng cấp xếp lớp OverlayFS và xác thực chữ ký số \\
+        Ảnh chưa có chữ ký số & Bổ sung kiểm tra chữ ký và tối ưu lưu trữ \\
         \hline
-        Thiếu cgroup/time ns, AppArmor & Bổ sung đủ namespace, lớp MAC và siết bảng strict \\
+        Thiếu một vài lớp cô lập & Thêm đủ lớp cô lập và siết chặt bảo vệ \\
         \hline
-        Chưa tự chạy khi khởi động máy & Tích hợp tự khởi chạy qua dịch vụ \texttt{systemd} máy chủ \\
+        Chưa tự chạy khi mở máy & Tự bật container cùng hệ thống khi khởi động \\
         \hline
-        \texttt{armv7l}, \texttt{riscv64} mới qua CI & Kiểm thử bổ sung trực tiếp trên bo mạch thật \\
+        Hai loại chip khác chưa đo thật & Kiểm thử trực tiếp thêm trên bo mạch thật \\
         \hline
       \end{tabularx}
     \end{column}
@@ -1578,7 +1607,7 @@
   \begin{tikzpicture}[remember picture, overlay]
     \node[anchor=center, text width=0.56\paperwidth, align=center]
       at ([xshift=0.19\paperwidth, yshift=0pt] current page.center) {%
-        {\fontsize{23}{30}\selectfont\bfseries\color{hustcrimson} CẢM ƠN QUÝ THẦY CÔ\\VÀ CÁC BẠN ĐÃ LẮNG NGHE!\par}%
+        {\fontsize{23}{30}\selectfont\bfseries\color{hustcrimson} CẢM ƠN THẦY\\VÀ CÁC BẠN ĐÃ LẮNG NGHE!\par}%
       };
   \end{tikzpicture}
 \end{hustpanelframe}
