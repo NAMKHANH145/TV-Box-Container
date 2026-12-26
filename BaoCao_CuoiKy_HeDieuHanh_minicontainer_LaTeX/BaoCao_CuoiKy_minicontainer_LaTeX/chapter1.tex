@@ -4,8 +4,8 @@
 \chapter{TỔNG QUAN ĐỀ TÀI}
 
 Chương này trình bày bối cảnh ứng dụng container trên thiết bị biên, nền tảng lý thuyết hệ điều hành theo
-bài giảng ET4291 \cite{os_slides} được diễn giải từ cơ bản tới thực tế trên hai trừu tượng trung tâm là
-\emph{tiến trình} và \emph{hệ thống tệp}, cùng bài toán đặt ra, định hướng giải pháp, phạm vi và phương
+bài giảng ET4291 \cite{os_slides} được diễn giải từ cơ bản tới thực tế trên hai lý thuyết trung tâm là
+tiến trình và hệ thống tệp, cùng bài toán đặt ra, định hướng giải pháp, phạm vi và phương
 pháp thực hiện của đề tài.
 
 \section{Bối cảnh thiết bị biên}
@@ -29,366 +29,148 @@ Hình~\ref{fig:container_architecture}.
 \section{Cơ sở lý thuyết}
 \label{sec:theory}
 
-Phần này xây dựng nền tảng kiến thức theo hướng ``đọc là hiểu'' cho cả người đọc chưa có nhiều kiến thức nền
-về nhân Linux. Mỗi khái niệm đều được trình bày theo ba lớp: \emph{định nghĩa ngắn}, \emph{ẩn dụ hoặc ví dụ
-dễ hình dung} và \emph{liên hệ trực tiếp với minicontainer}. Nội dung lý thuyết tổng hợp từ bài giảng Hệ
-điều hành ET4291 \cite{os_slides} và tài liệu chuẩn của nhân Linux \cite{silberschatz,tanenbaum,kerrisk}.
+\subsection{Vai trò và kiến trúc hệ điều hành}
 
-\subsection{Vai trò hệ điều hành và cơ chế thực thi}
+Hệ điều hành đảm nhận hai chức năng chính \cite{os_slides}: trừu tượng hoá phần cứng
+thành các thực thể logic như tiến trình, bộ nhớ ảo và hệ thống tệp; đồng thời quản lý, phân phối và bảo vệ
+tài nguyên CPU, RAM, thiết bị lưu trữ và vào/ra giữa các chương trình. Nguyên lý thiết kế cốt lõi là tách
+biệt cơ chế do nhân cung cấp với chính sách do không gian người dùng quyết định. Nhờ đó,
+minicontainer sử dụng trực tiếp các cơ chế sẵn có của nhân Linux mà không cần chỉnh sửa mã nguồn nhân.
 
-Trong bài giảng Hệ điều hành ET4291 \cite{os_slides}, hệ điều hành (HĐH) có thể được hình dung như
-\emph{người tổng quản một toà nhà chung cư}. Cư dân (ứng dụng) không cần tự đấu dây điện hay lắp ống nước
-xuống tận tầng hầm (phần cứng), mà chỉ cần mở công tắc hoặc vặn vòi theo giao diện thống nhất do tổng quản
-cung cấp. Về mặt kỹ thuật, HĐH đảm nhận đồng thời hai vai trò cốt lõi:
-\begin{itemize}[leftmargin=1.2cm]
-    \item \textbf{Lớp máy tính mở rộng (trừu tượng hoá):} Che giấu chi tiết phức tạp của phần cứng vật lý và
-          cung cấp các thực thể logic dễ làm việc gồm \emph{tiến trình} (trừu tượng hoá việc thực thi CPU),
-          \emph{bộ nhớ ảo} (trừu tượng hoá RAM) và \emph{hệ thống tệp} (trừu tượng hoá đĩa lưu trữ).
-    \item \textbf{Bộ quản lý tài nguyên kèm bảo vệ:} Phân phối CPU theo thời gian (chia sẻ luân phiên
-          \emph{time-sharing}), phân phối RAM và dung lượng đĩa theo không gian (\emph{space-sharing}), đồng
-          thời giải quyết tranh chấp và ngăn chương trình này can thiệp trái phép vào dữ liệu của chương
-          trình khác.
+Khác với máy ảo phải khởi chạy một nhân hệ điều hành khách đầy đủ trên lớp giả lập phần cứng, container
+dùng chung nhân Linux với máy chủ \cite{kerrisk}. Ứng dụng bên trong container vẫn là các tiến trình Linux
+thông thường, được giới hạn bằng ba nhóm cơ chế: namespace và mount để cô lập tầm nhìn, cgroup v2 để giới
+hạn tài nguyên, cùng user namespace, capabilities và Seccomp-BPF để hạn chế đặc quyền.
+
+Một hệ thống máy tính gồm bốn thành phần chính \cite{os_slides}: phần cứng, hệ điều hành, chương trình ứng
+dụng và người dùng.
+
+\begin{itemize}[leftmargin=1.15cm]
+    \item \textbf{Chế độ kép CPU:} Phần cứng duy trì bit chế độ để tách User Mode quyền hạn thấp
+          cho ứng dụng và Kernel Mode toàn quyền cho nhân \cite{os_slides}. Các lệnh đặc quyền
+          như lập trình bộ định thời, cấm ngắt hay truy cập trực tiếp thiết bị chỉ được thực thi ở Kernel
+          Mode.
+    \item \textbf{Lời gọi hệ thống và ba lối vào nhân:} Ứng dụng yêu cầu dịch vụ của nhân thông qua lời gọi
+          hệ thống, thường gọi gián tiếp qua API chuẩn POSIX của thư viện C như read, open, clone và mount.
+          Ngoài lời gọi hệ thống, nhân nhận quyền điều khiển qua ngoại lệ đồng bộ và qua ngắt phần cứng bất đồng bộ từ thiết bị I/O hoặc bộ định thời định kỳ.
+    \item \textbf{Phân hệ vào/ra:} Yêu cầu I/O đi qua chuỗi lời gọi hệ thống, phân hệ I/O trong nhân, trình
+          điều khiển thiết bị và bộ điều khiển phần cứng. Nhân dùng bộ đệm, bộ nhớ đệm, xếp hàng và DMA để
+          tối ưu truyền dữ liệu. Trên Linux, thiết bị được biểu diễn qua tệp đặc biệt trong /dev với cặp số
+          major:minor; các lệnh điều khiển đặc thù dùng ioctl. Tiến trình có thể theo dõi nhiều kênh I/O
+          đồng thời bằng poll hoặc epoll.
+    \item \textbf{Liên kết, định dạng ELF và ABI:} Trên Linux, tệp thực thi tuân theo định dạng ELF. Liên
+          kết tĩnh gộp thư viện chuẩn vào thẳng tệp thực thi để không phụ thuộc môi trường máy đích; minicontainer
+          chọn liên kết tĩnh với thư viện musl \cite{musl}. Mỗi cặp hệ điều hành và kiến trúc CPU có một giao diện nhị
+          phân ABI riêng, do đó tệp ELF của kiến trúc x86\_64 không thể chạy trực tiếp trên aarch64.
 \end{itemize}
-
-Một nguyên lý thiết kế quan trọng của HĐH là \textbf{tách biệt chính sách (policy) khỏi cơ chế
-(mechanism)} \cite{os_slides}. \emph{Cơ chế} trả lời câu hỏi ``làm bằng cách nào'' (ví dụ bộ định thời phần
-cứng hay cơ chế \texttt{namespace}, \texttt{cgroup v2}, \texttt{seccomp} do nhân Linux sẵn có), còn
-\emph{chính sách} trả lời câu hỏi ``quyết định làm gì'' (ví dụ cấp tối đa 20\% CPU hay chặn 21 lời gọi hệ
-thống nguy hiểm). Nhờ sự tách biệt này, \texttt{minicontainer} không cần sửa mã nguồn nhân Linux: nó giữ
-nguyên cơ chế của nhân và chỉ cài đặt chính sách gọn nhẹ ở không gian người dùng.
-
-\begin{note}[Máy ảo và container khác nhau ở đâu?]
-Có thể ví \textbf{máy ảo (VM)} như việc xây nhiều ngôi nhà riêng biệt: mỗi nhà phải có nền móng, hệ thống
-điện nước và bộ khung riêng (một nhân HĐH khách đầy đủ chạy trên phần mềm giả lập phần cứng), nên rất nặng
-RAM. Ngược lại, \textbf{container} giống như nhiều căn hộ khép kín trong \emph{cùng một toà nhà}: mỗi căn
-có cửa khoá, đồng hồ điện nước và đồ đạc riêng, nhưng dùng chung nền móng và đường ống của toà nhà (dùng
-chung nhân Linux của máy chủ \cite{kerrisk}). Các ứng dụng bên trong container thực chất vẫn là tiến trình
-Linux bình thường do bộ lập lịch của nhân máy chủ điều phối, chỉ khác ở chỗ bị ``khoanh vùng'' bằng ba nhóm
-cơ chế: \emph{namespace và mount} (tách tầm nhìn tiến trình và tệp), \emph{cgroup v2} (giới hạn tài nguyên)
-và \emph{userns, capabilities, Seccomp-BPF} (giới hạn quyền hạn).
-\end{note}
-
-\subsection{Kiến trúc hệ thống máy tính và hệ điều hành}
-
-Một hệ thống máy tính gồm bốn thành phần chính \cite{os_slides}: \emph{phần cứng} (CPU, RAM, bộ nhớ lưu trữ,
-thiết bị vào/ra), \emph{hệ điều hành} (điều phối phần cứng), \emph{chương trình ứng dụng} (web, MQTT, Python,
-\texttt{minicontainer}) và \emph{người dùng} (con người hoặc dịch vụ tự động). Trước khi đọc số liệu dung
-lượng ở các chương sau, cần lưu ý quy ước đơn vị theo ET4291 \cite{os_slides}: hệ \emph{nhị phân} dùng
-$\SI{1}{KiB} = 2^{10} = \SI{1024}{B}$, $\SI{1}{MiB} = 2^{20}\,\text{B}$, $\SI{1}{GiB} = 2^{30}\,\text{B}$;
-còn hệ \emph{thập phân} dùng $\SI{1}{kB} = 10^3\,\text{B}$, $\SI{1}{MB} = 10^6\,\text{B}$,
-$\SI{1}{GB} = 10^9\,\text{B}$. Vì vậy ngưỡng kích thước tệp thực thi CI $\SI{360}{KiB}$ tương ứng chính xác
-\SI{368640}{B} chứ không phải \SI{360000}{B}.
-
-\textbf{Chế độ kép của CPU (User Mode và Kernel Mode).} Để ngăn một chương trình lỗi hoặc độc hại tự ý ghi
-đè RAM tiến trình khác hay điều khiển thẳng ổ đĩa, CPU duy trì một bit phần cứng gọi là \emph{mode bit} để
-phân biệt \emph{chế độ người dùng} (User Mode, quyền bị hạn chế) và \emph{chế độ nhân} (Kernel Mode, toàn
-quyền) \cite{os_slides}. Có thể ví cơ chế này như \emph{quầy giao dịch ngân hàng}: khách hàng (ứng dụng)
-không được tự bước vào kho két sắt (phần cứng, bảng tiến trình), mà phải điền phiếu yêu cầu gửi qua nhân
-viên giao dịch (nhân HĐH). Những lệnh nhạy cảm như đặt bộ định thời, cấm ngắt hay truy cập trực tiếp thiết
-bị là \emph{chỉ lệnh đặc quyền} — chỉ nhân mới được chạy, còn phần cứng chứ không phải ứng dụng kiểm soát
-việc đổi \emph{mode bit}.
-
-\textbf{Lời gọi hệ thống (System Call) và API.} Khi muốn mở tệp, tạo tiến trình hay cấu hình mạng, ứng dụng
-gửi yêu cầu tới nhân qua \emph{lời gọi hệ thống} (\emph{system call}). Mỗi lời gọi có một số hiệu riêng
-được nhân tra trong bảng chỉ mục để chọn hàm xử lý tương ứng. Trong thực tế, lập trình viên hiếm khi gọi
-thẳng số hiệu mà gọi qua \emph{giao diện lập trình ứng dụng} (API) chuẩn POSIX trong thư viện C (\emph{libc})
-như hàm bao \texttt{read()}, \texttt{open()} hay \texttt{clone()} \cite{os_slides}. Điểm dễ nhầm là một số
-hàm thư viện như \texttt{printf()} không gọi nhân ngay lập tức mà gom dữ liệu vào vùng đệm người dùng rồi
-mới gọi \texttt{write()} khi cần. Một lời gọi hệ thống đi qua \textbf{năm bước}: (1) hàm bao chuẩn bị tham
-số (truyền qua \emph{thanh ghi}, \emph{khối nhớ/bảng} trong RAM hoặc \emph{ngăn xếp}) và phát lệnh chuyển
-vào nhân; (2) CPU lưu trạng thái trở về và nâng \emph{mode bit} sang Kernel Mode; (3) hàm xử lý trong nhân
-kiểm tra tính hợp lệ của tham số và quyền hạn; (4) nhân thực thi dịch vụ; (5) lệnh trở về khôi phục ngữ
-cảnh và hạ về User Mode.
-
-\textbf{Ba lối vào nhân và bộ định thời đặc quyền.} Ngoài \emph{system call} (yêu cầu chủ đích từ ứng
-dụng), nhân còn nhận quyền điều khiển qua \emph{ngoại lệ đồng bộ} (exception/trap như chia cho 0 hoặc thiếu
-trang nhớ) và \emph{ngắt phần cứng bất đồng bộ} (IRQ — Interrupt Request từ đĩa, mạng, bàn phím báo thao tác
-đã xong). Đặc biệt, \emph{bộ định thời đặc quyền (timer)} định kỳ ngắt CPU giúp nhân luôn giành lại quyền
-kiểm soát dù một ứng dụng bị treo trong vòng lặp vô hạn \cite{os_slides}.
 
 \begin{figure}[htbp]
     \centering
     \begin{tikzpicture}[
         font=\scriptsize,
-        u/.style={rectangle, draw=maincolor, thick, fill=maincolor!6, rounded corners=2pt, align=center, text width=7.2cm, inner sep=5pt},
-        k/.style={rectangle, draw=sami3!85!black, thick, fill=sami3!6, rounded corners=2pt, align=center, text width=7.2cm, inner sep=5pt},
-        hw/.style={rectangle, draw=black!75, thick, fill=black!10, rounded corners=2pt, align=center, text width=7.2cm, inner sep=5pt},
-        stepb/.style={rectangle, draw=sami2!80!black, fill=sami2!8, rounded corners=2pt, align=left, text width=5.9cm, font=\scriptsize, inner sep=5pt},
+        u/.style={rectangle, draw=maincolor, thick, fill=maincolor!6, rounded corners=2pt, align=center, text width=7.2cm, inner sep=4.5pt},
+        k/.style={rectangle, draw=sami3!85!black, thick, fill=sami3!6, rounded corners=2pt, align=center, text width=7.2cm, inner sep=4.5pt},
+        hw/.style={rectangle, draw=black!75, thick, fill=black!10, rounded corners=2pt, align=center, text width=7.2cm, inner sep=4.5pt},
+        stepb/.style={rectangle, draw=sami2!80!black, fill=sami2!8, rounded corners=2pt, align=left, text width=5.8cm, font=\scriptsize, inner sep=4.5pt},
         arr/.style={-{Stealth[length=2mm]}, thick}
     ]
-        \node[u] (app) {\textbf{Chương trình ứng dụng (User Space)}\\shell, Python, \texttt{minicontainer} (\texttt{run}, \texttt{ship}, \texttt{menu})};
-        \node[u, below=0.42cm of app] (lib) {\textbf{Thư viện chuẩn C / API POSIX (\texttt{musl} / \texttt{glibc})}\\Hàm bao \texttt{read()}, \texttt{open()}, \texttt{clone()}, \texttt{mount()}, \texttt{printf()}};
-        \node[k, below=1.25cm of lib] (kern) {\textbf{Nhân Linux (Kernel Space --- đơn khối có LKM)}\\Bảng lời gọi hệ thống $\rightarrow$ Tiến trình (\texttt{task\_struct}), Bộ nhớ ảo,\\Hệ thống tệp (VFS), \texttt{cgroup v2}, Mạng, Trình điều khiển (Driver)};
-        \node[hw, below=0.72cm of kern] (hw) {\textbf{Phần cứng:} CPU, RAM, lưu trữ eMMC/SSD, card mạng, I/O};
+        \node[u] (app) {\textbf{Không gian người dùng}\\shell, Python, minicontainer};
+        \node[u, below=0.38cm of app] (lib) {\textbf{Thư viện chuẩn C / API POSIX}\\musl / glibc: read, open, clone, mount};
+        \node[k, below=1.15cm of lib] (kern) {\textbf{Nhân Linux đơn khối có LKM}\\Tiến trình, Bộ nhớ ảo, VFS, cgroup v2, Mạng, Driver};
+        \node[hw, below=0.65cm of kern] (hw) {\textbf{Phần cứng:} CPU, RAM, lưu trữ eMMC/SSD, mạng, I/O};
 
-        %% Ranh gioi User / Kernel nam giua lib va kern
         \coordinate (midLK) at ($(lib.south)!0.5!(kern.north)$);
         \draw[dashed, sami3, line width=1pt] ([xshift=-3.85cm]midLK) -- ([xshift=3.85cm]midLK);
-        \node[fill=white, text=sami3, font=\scriptsize\bfseries, inner sep=2pt] at (midLK) {User Mode $\Longleftrightarrow$ Kernel Mode (\emph{mode bit})};
+        \node[fill=white, text=sami3, font=\scriptsize\bfseries, inner sep=2pt] at (midLK) {User Mode $\Longleftrightarrow$ Kernel Mode};
 
         \draw[arr, maincolor] (app.south) -- (lib.north);
-        \draw[arr, sami3] ([xshift=-3.25cm]lib.south) -- node[left=1pt, font=\tiny, align=right]{1--2. System call\\(trap + số hiệu)} ([xshift=-3.25cm]kern.north);
-        \draw[arr, sami2!80!black] ([xshift=3.25cm]kern.north) -- node[right=1pt, font=\tiny, align=left]{5. Trả kết quả\\(return)} ([xshift=3.25cm]lib.south);
+        \draw[arr, sami3] ([xshift=-3.1cm]lib.south) -- node[left=2pt, font=\tiny, align=right]{1--2. System call\\số hiệu + tham số} ([xshift=-3.1cm]kern.north);
+        \draw[arr, sami2!80!black] ([xshift=3.1cm]kern.north) -- node[right=3pt, pos=0.25, font=\tiny, align=left, fill=white, inner sep=1pt]{5. Trả kết quả} ([xshift=3.1cm]lib.south);
         \draw[arr, black!80] ([xshift=-1.6cm]kern.south) -- ([xshift=-1.6cm]hw.north);
-        \draw[arr, sami5!90!black] ([xshift=1.6cm]hw.north) -- node[right, font=\tiny, align=left]{Ngắt IRQ / Timer\\(bất đồng bộ)} ([xshift=1.6cm]kern.south);
+        \draw[arr, sami5!90!black] ([xshift=1.6cm]hw.north) -- node[right, font=\tiny, align=left]{Ngắt IRQ / Timer} ([xshift=1.6cm]kern.south);
 
-        \node[stepb, right=0.85cm of lib.north east, anchor=north west] (s1) {\textbf{Quy trình 5 bước lời gọi hệ thống:}\\1. Hàm bao nạp tham số, số hiệu.\\2. CPU lưu trạng thái, bật Kernel Mode.\\3. Nhân kiểm tra tham số và quyền.\\4. Nhân thực thi dịch vụ (\texttt{clone}, \texttt{mount}...).\\5. Trả mã lỗi/kết quả, hạ về User Mode.};
-        \node[stepb, draw=sami5!90!black, fill=sami5!8, below=0.45cm of s1] (s2) {\textbf{Ví dụ trực tiếp ở minicontainer:}\\Hàm \texttt{main()} chạy ở User Mode; khi cần cô lập, nó gọi thẳng \texttt{clone}, \texttt{mount}, \texttt{chroot}, \texttt{prctl}, \texttt{seccomp} và ghi tệp ảo dưới \texttt{/sys/fs/cgroup}, không qua dịch vụ nền trung gian.};
+        \node[stepb, right=0.8cm of lib.north east, anchor=north west] (s1) {\textbf{Năm bước lời gọi hệ thống:}\\1. Nạp tham số và số hiệu lời gọi.\\2. Lưu ngữ cảnh, chuyển sang Kernel Mode.\\3. Kiểm tra tham số và quyền truy cập.\\4. Thực thi dịch vụ trong nhân.\\5. Trả kết quả và hạ về User Mode.};
+        \node[stepb, draw=sami5!90!black, fill=sami5!8, below=0.4cm of s1] (s2) {\textbf{Áp dụng trong minicontainer:}\\Gọi trực tiếp clone, mount, chroot, prctl, seccomp và ghi tệp cấu hình dưới /sys/fs/cgroup.};
         \draw[arr, dashed, sami2!80!black] (lib.east) -- (lib.east -| s1.west);
         \draw[arr, dashed, sami5!90!black] (kern.east) -- (kern.east -| s2.west);
     \end{tikzpicture}
-    \caption{Kiến trúc phân tầng HĐH và luồng lời gọi hệ thống \cite{os_slides}}
+    \caption[Kiến trúc phân tầng HĐH và luồng lời gọi hệ thống]{Kiến trúc phân tầng HĐH và luồng lời gọi hệ thống \cite{os_slides}}
     \label{fig:os_syscall}
 \end{figure}
 
-\textbf{Phân hệ vào/ra (I/O) phân tầng.} Yêu cầu vào/ra từ ứng dụng đi qua chuỗi: \emph{ứng dụng}
-$\rightarrow$ \emph{system call} $\rightarrow$ \emph{phân hệ I/O trong nhân} $\rightarrow$ \emph{trình điều
-khiển thiết bị (driver)} $\rightarrow$ \emph{bộ điều khiển phần cứng} \cite{os_slides}. Phân hệ này thực
-hiện ba kỹ thuật khác mục đích: \emph{buffering} (đệm tạm dữ liệu để bù lệch tốc độ/kích thước),
-\emph{caching} (giữ bản sao trên RAM để tránh đọc lại đĩa chậm) và \emph{spooling} (xếp hàng công việc cho
-thiết bị dùng tuần tự như máy in). Khi truyền khối dữ liệu lớn, phần cứng dùng \emph{DMA} (Direct Memory
-Access — tự chép byte thẳng vào RAM rồi phát một ngắt IRQ báo xong) thay vì bắt CPU chép từng byte. Trên
-UNIX/Linux, thiết bị hiện ra thành tệp đặc biệt (\emph{device node}) trong \texttt{/dev} mang cặp số
-\texttt{major:minor} (chọn loại driver và thực thể thiết bị); những lệnh điều khiển đặc thù không diễn đạt
-được bằng \texttt{read}/\texttt{write} đi qua ``cửa sau'' \texttt{ioctl()}. Ứng dụng có thể gọi I/O kiểu
-\emph{chặn} (blocking — ngủ chờ), \emph{không chặn} (non-blocking — trả ngay \texttt{EAGAIN} nếu chưa có dữ
-liệu) hoặc \emph{bất đồng bộ} (async — tách rời thời điểm gửi và hoàn tất); tiện ích \texttt{poll}/\texttt{epoll}
-giúp theo dõi nhiều đầu mối cùng lúc mà không tốn CPU quay vòng hỏi. Điều này giải thích hai kỹ thuật trong
-\texttt{minicontainer}: cấu hình card mạng \texttt{eth0} và \texttt{lo} bằng \texttt{ioctl()} ngay cả khi
-image không cài sẵn \texttt{iproute2}, và chờ tiến trình con bằng \texttt{pidfd\_open} kết hợp
-\texttt{epoll}.
+\subsection{Tiến trình, hệ thống tệp và các cơ chế nhân Linux}
 
-\textbf{Trình liên kết, trình nạp, định dạng ELF và giao diện nhị phân ABI.} Khi lập trình C, trình biên
-dịch tạo tệp đối tượng, trình liên kết (\emph{linker}) ghép chúng với thư viện thành tệp thực thi định dạng
-\emph{ELF} trên Linux, còn trình nạp (\emph{loader}) ánh xạ tệp vào bộ nhớ để chạy \cite{os_slides}. Có hai
-cách liên kết: \emph{động} (tệp nhỏ nhưng đòi hỏi máy đích cài sẵn đúng thư viện dùng chung) và \emph{tĩnh}
-(gộp luôn thư viện vào một tệp duy nhất). Vì TV Box không có sẵn môi trường chuẩn, \texttt{minicontainer}
-chọn \emph{liên kết tĩnh với thư viện \texttt{musl}} \cite{musl}: chép một tệp sang là chạy được ngay. Đồng
-thời, mỗi cặp HĐH--kiến trúc CPU có một \emph{giao diện nhị phân ứng dụng} (ABI — quy ước thanh ghi, số
-hiệu syscall, tập lệnh máy) riêng, nên tệp ELF biên dịch cho \texttt{x86\_64} không thể tự chạy trên CPU
-\texttt{aarch64}; đây chính là lý do lệnh \texttt{ship} phải kiểm tra phần đầu ELF và thay thư viện đúng
-kiến trúc đích thay vì dùng giả lập QEMU.
-
-\subsection{Kiến trúc UNIX và nhân Linux}
-
-Hệ điều hành UNIX truyền thống gồm hai phần tách nhau bởi ranh giới lời gọi hệ thống \cite{os_slides}: phía
-trên là \emph{không gian người dùng} gồm trình thông dịch lệnh (\emph{shell} như \texttt{sh}, \texttt{bash}),
-các tiện ích dòng lệnh (\texttt{ls}, \texttt{cp}, \texttt{ps}), thư viện chuẩn (\texttt{libc}) và dịch vụ
-nền (\emph{daemon}); phía dưới là \emph{nhân (kernel)} chạy ở Kernel Mode, gom quản lý tiến trình, bộ nhớ,
-hệ thống tệp (qua lớp \emph{VFS} thống nhất) và driver thiết bị vào chung một không gian địa chỉ đơn khối
-(\emph{monolithic}). Cần lưu ý một nhầm lẫn phổ biến: \textbf{shell, trình biên dịch và tiện ích dòng lệnh
-KHÔNG phải là thành phần của nhân}; chúng chỉ là các chương trình người dùng gọi xuống nhân thông qua system
-call.
-
-Khác với kiến trúc \emph{vi nhân (microkernel)} đẩy hệ thống tệp hay driver ra thành tiến trình riêng để thu
-hẹp phạm vi lỗi nhưng phải trả giá bằng chi phí chuyển ngữ cảnh truyền thông điệp liên tục, Linux kế thừa
-cấu trúc đơn khối tốc độ cao và bổ sung \emph{mô-đun nhân nạp động} (LKM — Loadable Kernel Modules)
-\cite{os_slides}. Quản trị viên có thể nạp/gỡ driver hoặc hệ thống tệp mới mà không cần biên dịch lại nhân,
-dù mô-đun vẫn chạy ở Kernel Mode nên lỗi bên trong vẫn có thể làm sập hệ thống. Cách phân tầng này giải
-thích vị trí của \texttt{minicontainer}: toàn bộ chương trình nằm gọn trong không gian người dùng nhưng
-truy cập thẳng cơ chế nhân qua system call và hai hệ thống tệp ảo \texttt{/proc}, \texttt{/sys/fs/cgroup}.
-
-Hai trừu tượng trung tâm mà \texttt{minicontainer} can thiệp sâu nhất là \textbf{tiến trình} (ai đang chạy,
-được cấp bao nhiêu CPU/RAM, sống chết và giao tiếp ra sao) và \textbf{hệ thống tệp} (ứng dụng nhìn thấy cây
-thư mục nào, đọc ghi ở đâu và quyền truy cập từng đường dẫn ra sao).
-
-\subsection{Tiến trình và cơ chế minicontainer can thiệp}
-
-Mỗi khái niệm dưới đây thuộc phần cốt lõi Chương~3 bài giảng ET4291 \cite{os_slides} và gắn liền trực tiếp
-với một bộ phận trong mã nguồn \texttt{minicontainer}.
+Trên kiến trúc UNIX và nhân Linux, không gian người dùng gồm shell, tiện ích dòng lệnh và thư viện chuẩn
+nằm tách biệt với nhân đơn khối có hỗ trợ nạp động mô-đun LKM \cite{os_slides}. Các cơ chế nền tảng liên
+quan trực tiếp đến mô hình container gồm:
 
 \begin{itemize}[leftmargin=1.15cm]
-    \item \textbf{Chương trình so với tiến trình:} \emph{Chương trình} là tệp nhị phân thụ động nằm yên trên
-          đĩa (ví dụ \texttt{/bin/sh}); \emph{tiến trình} là thực thể chủ động khi chương trình được nạp vào
-          RAM và đang thực thi. Ví dụ đời thường: chương trình giống \emph{cuốn công thức nấu ăn} nằm trên kệ,
-          còn tiến trình là \emph{người đầu bếp đang nấu} (biết mình đang ở bước nào, có xoong chảo gì trên
-          bếp). Một công thức có thể có nhiều đầu bếp cùng nấu — tức một tệp thực thi chạy đồng thời thành
-          nhiều tiến trình tách biệt (nhiều container cùng chạy Alpine \texttt{/bin/sh}).
-    \item \textbf{Không gian địa chỉ bốn vùng:} Khi chạy, mỗi tiến trình có một không gian địa chỉ ảo riêng
-          gồm bốn vùng (Hình~\ref{fig:process_theory}a): \emph{text} (mã máy cố định), \emph{data/BSS} (biến
-          toàn cục và biến \texttt{static}), \emph{heap} (vùng cấp phát động qua \texttt{malloc}/\texttt{free},
-          tăng lên phía địa chỉ cao) và \emph{stack} (khung gọi hàm, biến cục bộ, địa chỉ trở về, tăng ngược
-          xuống phía địa chỉ thấp), kèm \emph{bộ đếm chương trình (PC)} và các thanh ghi CPU.
-    \item \textbf{PCB và \texttt{task\_struct}:} Để nhớ từng tiến trình đang ở đâu, nhân lưu một ``hồ sơ nội
-          bộ'' nằm trong tủ khoá Kernel Space gọi là \emph{Khối quản lý tiến trình} (PCB — Process Control
-          Block); trên Linux cấu trúc tương ứng là \texttt{task\_struct}, giữ trạng thái (\texttt{state}),
-          thông tin lập lịch (\texttt{se}), quan hệ cha--con (\texttt{parent}/\texttt{children}), bảng tệp mở
-          (\texttt{files}) và không gian địa chỉ (\texttt{mm}) \cite{os_slides}.
-    \item \textbf{Năm trạng thái tiến trình:} Trong vòng đời, tiến trình chuyển giữa năm trạng thái
-          (Hình~\ref{fig:process_theory}b): \emph{New} (đang khởi tạo), \emph{Ready} (đủ tài nguyên, nằm trong
-          hàng đợi sẵn sàng chờ CPU), \emph{Running} (đang thực thi trên nhân CPU), \emph{Waiting/Blocked}
-          (tạm ngủ chờ sự kiện như I/O hoặc byte từ ống dẫn) và \emph{Terminated} (đã kết thúc chờ thu dọn).
-          Lưu ý quan trọng: trên một lõi CPU tại một thời điểm chỉ có \emph{tối đa một} tiến trình ở trạng
-          thái \emph{Running}, và khi xong I/O tiến trình quay về \emph{Ready} chứ không nhảy thẳng lên
-          \emph{Running}.
-    \item \textbf{Bộ lập lịch, lát cắt thời gian và chuyển ngữ cảnh:} \emph{Bộ lập lịch (scheduler)} chia
-          CPU thành các lát cắt thời gian (\emph{time slice / quantum}). Khi hết lát cắt hoặc tiến trình phải
-          chờ I/O, nhân thực hiện \emph{chuyển ngữ cảnh (context switch)}: lưu thanh ghi của tiến trình cũ vào
-          PCB của nó rồi nạp lại từ PCB tiến trình mới. Ví như người phục vụ chuyển sang bàn khác phải mất vài
-          giây cất sổ ghi bàn cũ và mở sổ bàn mới — thời gian chuyển ngữ cảnh là \emph{chi phí phụ trội
-          (overhead)} thuần tuý không sinh công việc hữu ích cho ứng dụng. Khi gọi \texttt{minicontainer}, tệp
-          giám sát dùng chung bộ lập lịch này; cờ \texttt{--cpu=20} đơn giản là đặt hạn mức thời gian trong
-          \texttt{cpu.max} của cgroup v2.
-    \item \textbf{Vòng đời \texttt{fork}/\texttt{clone} $\rightarrow$ \texttt{exec} $\rightarrow$
-          \texttt{wait}:} Trên UNIX/Linux, tiến trình cha tạo con bằng \texttt{fork()} (nhân bản gần như y
-          hệt cha) hoặc \texttt{clone()} (phiên bản linh hoạt của Linux cho phép truyền cờ tách riêng từng
-          \emph{namespace}); tiến trình con gọi \texttt{exec()} (ví dụ \texttt{execvp}) để thay ảnh chương
-          trình cũ bằng ứng dụng đích mà giữ nguyên PID; còn cha gọi \texttt{wait()}/\texttt{waitpid()} để
-          nhận mã thoát.
-    \item \textbf{PID, PID 1, thây ma (zombie), mồ côi (orphan) và \texttt{subreaper}:} Mỗi tiến trình có một
-          mã số \emph{PID}. Khi tiến trình con đã thoát nhưng cha \emph{chưa} gọi \texttt{wait()}, mục ghi của
-          con vẫn kẹt lại trong bảng tiến trình ở trạng thái \texttt{Z} gọi là \emph{tiến trình thây ma
-          (zombie)} — giống nhân viên đã nghỉ việc nhưng sếp chưa ký thanh lý nên vẫn còn tên trên sổ nhân sự.
-          Ngược lại, nếu cha chết trước khi con kết thúc, con trở thành \emph{tiến trình mồ côi (orphan)} và
-          được tiến trình khởi tạo \emph{PID 1} nhận nuôi để thu dọn. Linux còn cung cấp cờ
-          \texttt{PR\_SET\_CHILD\_SUBREAPER} cho phép một tiến trình đóng vai ``cha nuôi cục bộ'' (phó giám
-          đốc nhận hồ sơ con mồ côi) thay vì đẩy hết lên PID 1 của hệ thống. Trong \texttt{minicontainer}:
-          (1) tiến trình đầu tiên trong PID namespace mang PID 1 của container; (2) tuỳ chọn \texttt{--init}
-          chạy bộ thu dọn nhỏ \texttt{run\_init()} ở PID 1 để không tích tụ zombie; (3) hàm
-          \texttt{pid\_running()} đọc \texttt{/proc/<pid>/stat} nhận diện ký tự \texttt{Z} để không nhầm tiến
-          trình đã chết vẫn trả lời \texttt{kill(pid, 0)}; và (4) \texttt{main.c} bật
-          \texttt{PR\_SET\_CHILD\_SUBREAPER} (menu chủ động tắt để tránh báo nhầm tiến trình nền).
-    \item \textbf{Tín hiệu (Signal):} Là thông báo bất đồng bộ nhân gửi tới tiến trình, ví dụ \texttt{SIGINT}
-          (nhấn Ctrl-C), \texttt{SIGTERM} (yêu cầu dừng êm), \texttt{SIGKILL} (buộc dừng ngay, không thể chặn)
-          và \texttt{SIGHUP} (cửa sổ đầu cuối bị đóng). Vì tín hiệu có thể xen vào bất kỳ lệnh nào, hàm xử lý
-          tín hiệu của tiến trình cha trong \texttt{run.c} chỉ dùng thao tác \emph{async-signal-safe} (đặt cờ
-          và chuyển tiếp tín hiệu, tránh \texttt{malloc}/\texttt{printf} gây khoá cứng). Đồng thời, container
-          chạy nền gọi \texttt{setsid()} trong \texttt{ns.c} để tách khỏi phiên đầu cuối, nhờ đó thoát menu
-          hoặc đóng SSH không làm \texttt{SIGHUP} giết chết ứng dụng bên trong.
-    \item \textbf{Giao tiếp liên tiến trình (IPC):} Ba cơ chế chính gồm \emph{đường ống (pipe)} (kênh byte
-          một chiều qua vùng đệm nhân, thường dùng giữa cha--con), \emph{bộ nhớ chia sẻ (shared memory)} (hai
-          tiến trình ánh xạ chung vùng RAM — nhanh nhất nhưng dễ gặp lỗi chạy đua \emph{race condition} nếu
-          không đồng bộ), và \emph{socket} (đầu mút định danh bằng \texttt{IP:Port}, trong đó cổng dưới 1024
-          là \emph{well-known ports} đặc quyền và \texttt{127.0.0.1} là địa chỉ vòng lặp \emph{loopback})
-          \cite{os_slides}. Trong \texttt{minicontainer}, cặp ống \texttt{ready}/\texttt{go} đồng bộ cha--con
-          khi khởi tạo, một ống riêng chuyển log sang tiến trình ghi JSON, còn socket gắn với chế độ mạng
-          \texttt{bridge} và ánh xạ cổng.
-    \item \textbf{Tiến trình giám sát ngắn hạn (short-lived supervisor):} Khác Docker phải giữ các dịch vụ nền
-          \texttt{dockerd}/\texttt{containerd} sống suốt ngày đêm, \texttt{minicontainer} chỉ tạo một tiến
-          trình giám sát gắn liền với đúng vòng đời từng container (chờ thoát qua \texttt{pidfd\_open} kết hợp
-          \texttt{epoll}, theo dõi đĩa/sức khoẻ). Khi ứng dụng dừng, nó dọn sạch cgroup, mạng, tệp trạng thái
-          rồi tự thoát, trả hệ thống về 0 tiến trình và \SI{0}{KB} RAM rảnh.
+    \item \textbf{Tiến trình và vòng đời:} Chương trình là tệp tĩnh trên đĩa, còn tiến trình là thực thể
+          đang chạy với không gian địa chỉ bốn vùng gồm Text, Data/BSS, Heap và Stack như
+          Hình~\ref{fig:process_theory}a. Nhân quản lý mỗi tiến trình qua cấu trúc task\_struct theo năm
+          trạng thái như Hình~\ref{fig:process_theory}b, điều phối CPU theo lát cắt thời gian và chuyển ngữ
+          cảnh khi đổi tiến trình. Tiến trình con được tạo bằng fork hoặc clone, nạp chương trình đích qua
+          exec và được cha thu nhận mã thoát bằng wait; nếu con thoát chưa được thu nhận thì ở trạng thái
+          zombie, còn con mất cha được PID 1 nhận nuôi. Các tiến trình trao đổi thông tin qua tín hiệu bất
+          đồng bộ và các kênh IPC như pipe, shared memory và socket.
+    \item \textbf{Hệ thống tệp và phân quyền:} Tệp thường là dãy byte; thư mục ánh xạ tên tệp tới mã inode
+          chứa siêu dữ liệu và vị trí các khối dữ liệu. Quyền truy cập chia theo ba lớp chủ sở hữu u, nhóm
+          g và người khác o với các bit r, w, x; riêng trên thư mục, bit x là quyền đi qua để truy cập các
+          mục bên trong. Khi mở tệp, nhân cấp số định danh fd trỏ tới mô tả tệp mở lưu con trỏ đọc ghi.
+          Thao tác mount gắn cây tệp vào điểm gắn mà không sao chép dữ liệu, bind mount gắn lại một đường
+          dẫn có sẵn và chroot thu hẹp gốc / của tiến trình vào một thư mục chỉ định như
+          Hình~\ref{fig:fs_theory}. Ngoài hệ tệp đĩa, Linux cung cấp hệ tệp ảo procfs tại /proc để đọc
+          trạng thái nhân và tmpfs lưu tạm trên RAM.
+    \item \textbf{Namespace:} Cô lập các tài nguyên toàn cục gồm mount, UTS, IPC, PID, network, user, cgroup
+          và time \cite{man_namespaces}. Tiến trình đầu tiên trong PID namespace mới mang định danh PID 1.
+    \item \textbf{User namespace và Capabilities:} Ánh xạ định danh UID và GID giữa bên trong và bên ngoài
+          container, đồng thời chia nhỏ quyền root của Linux thành khoảng bốn mươi capabilities độc lập để
+          giới hạn đặc quyền tối thiểu \cite{capabilities}.
+    \item \textbf{Cgroup v2:} Tổ chức các bộ điều khiển memory, cpu, pids và io trên một cây phân cấp duy
+          nhất tại /sys/fs/cgroup để theo dõi và giới hạn tài nguyên theo nhóm tiến trình \cite{cgroupv2}.
+    \item \textbf{Seccomp-BPF:} Lọc lời gọi hệ thống trong nhân bằng chương trình BPF trước khi thực thi,
+          cho phép từ chối bằng mã lỗi EPERM hoặc dừng tiến trình vi phạm \cite{seccomp}.
+    \item \textbf{Chuẩn OCI:} Quy định cấu trúc đóng gói image gồm manifest, các lớp tar nén, tệp cấu hình
+          và mã băm SHA-256 kiểm tra tính toàn vẹn \cite{oci,ocidist}.
 \end{itemize}
 
 \begin{figure}[htbp]
     \centering
     \begin{tikzpicture}[
-        scale=0.93, transform shape,
+        scale=0.90, transform shape,
         font=\scriptsize,
-        mem/.style={rectangle, draw=black!80, thick, minimum width=3.20cm, align=center, inner sep=2.5pt},
-        st/.style={rectangle, draw=maincolor, thick, fill=maincolor!7, rounded corners=4pt, minimum width=1.75cm, minimum height=0.72cm, align=center, inner sep=3pt},
+        mem/.style={rectangle, draw=black!80, thick, minimum width=3.15cm, align=center, inner sep=2.5pt},
+        st/.style={rectangle, draw=maincolor, thick, fill=maincolor!7, rounded corners=3pt, minimum width=1.75cm, minimum height=0.72cm, align=center, inner sep=3pt},
         arr/.style={-{Stealth[length=1.9mm]}, thick}
     ]
-        %% Panel (a): Khong gian dia chi
-        \node[font=\footnotesize\bfseries, text=maincolor] at (0, 2.75) {(a) Không gian địa chỉ 1 tiến trình};
-        \node[font=\tiny, text=black!70] at (0, 2.38) {\textit{địa chỉ cao}};
-        \node[mem, fill=sami5!16, minimum height=0.72cm] (stk) at (0, 1.82) {\textbf{Stack} (lời gọi hàm, biến cục bộ)};
-        \node[mem, draw=black!65, dashed, fill=white, minimum height=0.90cm] (gap) at (0, 0.96) {\textit{Vùng trống (giãn động)}};
-        \node[mem, fill=sami2!16, minimum height=0.68cm] (hp) at (0, 0.14) {\textbf{Heap} (\texttt{malloc}/\texttt{free})};
-        \node[mem, fill=maincolor!14, minimum height=0.64cm] (dt) at (0, -0.54) {\textbf{Data / BSS} (biến toàn cục)};
-        \node[mem, fill=black!12, minimum height=0.64cm] (tx) at (0, -1.20) {\textbf{Text} (mã lệnh máy cố định)};
-        \node[font=\tiny, text=black!70] at (0, -1.68) {\textit{địa chỉ thấp}};
+        \node[font=\footnotesize\bfseries, text=maincolor] at (0, 2.75) {a) Không gian địa chỉ tiến trình};
+        \node[font=\tiny, text=black!70] at (0, 2.38) {địa chỉ cao};
+        \node[mem, fill=sami5!16, minimum height=0.72cm] (stk) at (0, 1.82) {\textbf{Stack}: khung hàm, biến cục bộ};
+        \node[mem, draw=black!65, dashed, fill=white, minimum height=0.90cm] (gap) at (0, 0.96) {Vùng trống giãn động};
+        \node[mem, fill=sami2!16, minimum height=0.68cm] (hp) at (0, 0.14) {\textbf{Heap}: cấp phát động};
+        \node[mem, fill=maincolor!14, minimum height=0.64cm] (dt) at (0, -0.54) {\textbf{Data / BSS}: biến toàn cục};
+        \node[mem, fill=black!12, minimum height=0.64cm] (tx) at (0, -1.20) {\textbf{Text}: mã lệnh máy};
+        \node[font=\tiny, text=black!70] at (0, -1.68) {địa chỉ thấp};
         \draw[arr, sami5!90!black] (0, 1.44) -- (0, 1.14);
         \draw[arr, sami2!80!black] (0, 0.50) -- (0, 0.78);
 
-        %% Panel (b): 5 trang thai
-        \node[font=\footnotesize\bfseries, text=maincolor] at (8.35, 2.75) {(b) Chu trình 5 trạng thái tiến trình (PCB / \texttt{task\_struct})};
-        \node[st, fill=black!8, draw=black!70] (nw) at (3.95, 1.15) {\textbf{New}\\(mới tạo)};
-        \node[st] (rd) at (6.75, 1.15) {\textbf{Ready}\\(sẵn sàng)};
-        \node[st, fill=sami2!16, draw=sami2!85!black] (rn) at (10.25, 1.15) {\textbf{Running}\\(chạy CPU)};
-        \node[st, fill=sami3!12, draw=sami3!85!black] (tm) at (13.15, 1.15) {\textbf{Terminated}\\(kết thúc / \texttt{Z})};
-        \node[st, fill=sami5!15, draw=sami5!90!black, minimum width=2.9cm] (wt) at (8.50, -0.95) {\textbf{Waiting / Blocked}\\(chờ I/O, \texttt{go} pipe, \texttt{wait})};
+        \node[font=\footnotesize\bfseries, text=maincolor] at (8.35, 2.75) {b) Chu trình năm trạng thái tiến trình};
+        \node[st, fill=black!8, draw=black!70] (nw) at (3.95, 1.15) {\textbf{New}\\khởi tạo};
+        \node[st] (rd) at (6.75, 1.15) {\textbf{Ready}\\sẵn sàng};
+        \node[st, fill=sami2!16, draw=sami2!85!black] (rn) at (10.25, 1.15) {\textbf{Running}\\chạy CPU};
+        \node[st, fill=sami3!12, draw=sami3!85!black] (tm) at (13.15, 1.15) {\textbf{Terminated}\\kết thúc};
+        \node[st, fill=sami5!15, draw=sami5!90!black, minimum width=2.9cm] (wt) at (8.50, -0.95) {\textbf{Waiting / Blocked}\\chờ I/O hoặc sự kiện};
 
-        \draw[arr] (nw.east) -- node[above=2pt, font=\tiny]{nhận vào} (rd.west);
-        \draw[arr] ([yshift=5pt]rd.east) -- node[above=2pt, font=\tiny]{dispatch (lập lịch)} ([yshift=5pt]rn.west);
-        \draw[arr] ([yshift=-5pt]rn.west) -- node[below=2pt, font=\tiny]{hết quantum / ngắt} ([yshift=-5pt]rd.east);
-        \draw[arr] (rn.east) -- node[above=2pt, font=\tiny]{\texttt{exit}/kill} (tm.west);
-        \draw[arr] (rn.south) |- node[pos=0.35, right=2pt, font=\tiny]{chờ I/O / \texttt{read(go)}} (wt.east);
-        \draw[arr] (wt.west) -| node[pos=0.65, left=2pt, align=right, font=\tiny]{I/O xong /\\có byte} (rd.south);
+        \draw[arr] (nw.east) -- node[above=2pt, font=\tiny]{nạp} (rd.west);
+        \draw[arr] ([yshift=5pt]rd.east) -- node[above=2pt, font=\tiny]{lập lịch} ([yshift=5pt]rn.west);
+        \draw[arr] ([yshift=-5pt]rn.west) -- node[below=2pt, font=\tiny]{hết quantum} ([yshift=-5pt]rd.east);
+        \draw[arr] (rn.east) -- node[above=2pt, font=\tiny]{exit / kill} (tm.west);
+        \draw[arr] (rn.south) |- node[pos=0.35, right=2pt, font=\tiny]{chờ I/O} (wt.east);
+        \draw[arr] (wt.west) -| node[pos=0.65, left=2pt, align=right, font=\tiny]{hoàn tất\\I/O} (rd.south);
     \end{tikzpicture}
-    \caption{Không gian địa chỉ và năm trạng thái tiến trình \cite{os_slides}}
+    \caption[Không gian địa chỉ và năm trạng thái tiến trình]{Không gian địa chỉ và năm trạng thái tiến trình \cite{os_slides}}
     \label{fig:process_theory}
 \end{figure}
-
-\subsection{Hệ thống tệp và cơ chế minicontainer can thiệp}
-
-Phần này tổng hợp các khái niệm từ Chương~12 và Chương~13 bài giảng ET4291 \cite{os_slides}, giải thích rõ
-vì sao nhiều lỗi thực tế của container (như \texttt{Permission denied} hay thoát khỏi \texttt{chroot}) thực
-chất xuất phát trực tiếp từ quy tắc cơ bản của hệ thống tệp UNIX.
-
-\begin{itemize}[leftmargin=1.15cm]
-    \item \textbf{Tệp là chuỗi byte logic:} Với tệp thường trên UNIX, HĐH không áp đặt cấu trúc ``cột'' hay
-          ``bản ghi'' bên trong — tệp chỉ là một \emph{dãy byte} từ 0 đến kích thước tệp. Chính ứng dụng hay
-          trình nạp (ví dụ trình đọc JSON, trình nạp ELF) tự diễn giải ý nghĩa dãy byte đó; đổi đuôi
-          \texttt{.bin} sang \texttt{.txt} không tự biến nội dung thành văn bản.
-    \item \textbf{Tách ba vai trò: Tên $\rightarrow$ \texttt{inode} $\rightarrow$ Nội dung byte:} Có thể ví
-          như \emph{thư viện sách}: \emph{mục lục trong thư mục (directory entry)} chỉ ghép tên đọc được (như
-          \texttt{records.bin}) với mã số hồ sơ (\emph{\texttt{inode}}); \emph{thẻ hồ sơ \texttt{inode}} giữ
-          siêu dữ liệu (\emph{metadata}: chủ sở hữu UID, nhóm GID, quyền truy cập, kích thước logic, số liên
-          kết cứng \texttt{nlink}, thời điểm sửa đổi và vị trí các khối dữ liệu); còn \emph{nội dung byte} nằm
-          trên các khối đĩa (có thể phát sinh phần dư trong khối cuối — \emph{internal fragmentation}). Vì vậy
-          đổi tên tệp chỉ sửa mục lục thư mục, không phải chép lại dữ liệu.
-    \item \textbf{Thư mục, đường dẫn tuyệt đối/tương đối và \texttt{cwd}:} Thư mục tổ chức tên theo cấu trúc
-          cây. \emph{Đường dẫn tuyệt đối} bắt đầu từ gốc \texttt{/} (ví dụ \texttt{/app/hello.sh}); \emph{đường
-          dẫn tương đối} (ví dụ \texttt{../config.ini}) được giải từ \emph{thư mục làm việc hiện tại}
-          (\texttt{cwd}). Khi truy cập \texttt{/var/lib/minicontainer/images/alpine-3.19}, nhân phân giải
-          (\emph{path lookup}) lần lượt từng thành phần: \texttt{/}, \texttt{var}, \texttt{lib},
-          \texttt{minicontainer}, \texttt{images}, \texttt{alpine-3.19}, và kiểm tra quyền trên \emph{từng
-          thư mục} trên đường đi.
-    \item \textbf{Quyền truy cập UNIX \texttt{rwx} — bit \texttt{x} của thư mục khác hẳn tệp:} Quyền chia ba
-          lớp đối tượng là \emph{chủ sở hữu} (\texttt{u}), \emph{nhóm} (\texttt{g}) và \emph{người khác}
-          (\texttt{o}), mỗi lớp có 3 bit \texttt{r} (4), \texttt{w} (2), \texttt{x} (1). Với \textbf{tệp
-          thường}, \texttt{r} đọc nội dung, \texttt{w} sửa nội dung, \texttt{x} chạy như chương trình. Nhưng
-          với \textbf{thư mục}, hãy tưởng tượng một \emph{hành lang có các biển tên phòng}: \texttt{r} là quyền
-          đọc danh sách biển tên (\texttt{ls}), \texttt{w} là quyền gắn/gỡ biển tên (tạo/xoá tệp trong thư
-          mục), còn \textbf{\texttt{x} là chìa khoá bước chân qua hành lang} để vào bên trong! Thậm chí xoá
-          một tệp chỉ đọc vẫn thành công nếu người dùng có quyền \texttt{w+x} ở thư mục cha \cite{os_slides}.
-    \item \textbf{Bộ mô tả tệp (\texttt{fd}) $\rightarrow$ Mô tả tệp đang mở $\rightarrow$ \texttt{inode}:}
-          Khi tiến trình mở tệp, nhân cấp một số nguyên nhỏ gọi là \emph{file descriptor} (\texttt{fd}: 0 là
-          \texttt{stdin}, 1 là \texttt{stdout}, 2 là \texttt{stderr}). Mỗi \texttt{fd} trỏ tới một \emph{mô tả
-          tệp đang mở} (\emph{open file description}) lưu vị trí con trỏ đọc/ghi (\emph{offset}) và cờ mở
-          (Hình~\ref{fig:fs_theory}a). Hai lần gọi \texttt{open()} cùng một tệp tạo ra \emph{hai dấu trang
-          độc lập}; còn \texttt{dup()}/\texttt{dup2()} tạo thêm \texttt{fd} dùng chung \emph{cùng một dấu
-          trang}. Cơ chế \texttt{dup2()} chính là cách \texttt{minicontainer} chuyển hướng \texttt{stdout} và
-          \texttt{stderr} của container sang ống ghi nhật ký JSON hoặc \texttt{/dev/null}.
-    \item \textbf{Liên kết cứng (hard link), liên kết mềm (symlink) và vòng đời \texttt{unlink}:}
-          \emph{Hard link} thêm một tên mới cùng trỏ về đúng \texttt{inode} cũ (tăng \texttt{nlink}); còn
-          \emph{symlink} là một tệp đặc biệt riêng chỉ chứa \emph{chuỗi văn bản đường dẫn đích}. Lệnh xoá
-          \texttt{unlink} thực chất chỉ gỡ tên và giảm \texttt{nlink} đi 1; dữ liệu trên đĩa \textbf{chỉ thực
-          sự được giải phóng} khi \texttt{nlink == 0} \emph{và} không còn \texttt{fd} nào mở. Symlink có thể
-          tạo vòng lặp hoặc trỏ ngược ra ngoài thư mục gốc, vì vậy \texttt{minicontainer cp} và
-          \texttt{rootfs\_elf\_arch()} luôn giải symlink \emph{bên trong} gốc container để chống thoát ra tệp
-          máy chủ, còn bộ đếm đĩa \texttt{disk.c} dùng cờ \texttt{FTW\_PHYS} kết hợp bảng băm \texttt{inode}
-          để không đếm trùng các hard link của BusyBox.
-    \item \textbf{Gắn kết (\texttt{mount}), mount namespace, bind mount, \texttt{chroot}, \texttt{procfs},
-          \texttt{tmpfs}:} Thao tác \texttt{mount} gắn gốc của một hệ thống tệp vào một thư mục (\emph{mount
-          point}) trong không gian tên; nó \textbf{chỉ đổi cách phân giải tên chứ không sao chép dữ liệu}
-          \cite{os_slides}. \emph{Mount namespace} kèm cờ \texttt{MS\_PRIVATE} giúp các thao tác gắn kết trong
-          container không lan ngược ra máy chủ. \emph{Bind mount} gắn lại một thư mục hoặc tệp đơn lẻ của máy
-          chủ vào trong container (dùng cho \texttt{-v HOST:CTR} và \texttt{--device}). \emph{chroot} thu hẹp
-          gốc \texttt{/} của tiến trình vào thư mục rootfs đích. Linux còn có các hệ thống tệp chuyên dụng:
-          \emph{procfs} (\texttt{/proc} — không nằm trên đĩa mà là cửa sổ đọc trạng thái nhân, phải gắn lại
-          trong PID namespace mới để ẩn tiến trình máy chủ) và \emph{tmpfs} (lưu tạm trên bộ nhớ ảo/RAM, dùng
-          cho \texttt{/dev} và bốn vùng ghi \texttt{/tmp}, \texttt{/run}, \texttt{/var/log}, \texttt{/dev/shm}
-          khi bật \texttt{--read-only}).
-    \item \textbf{Rootfs gộp sẵn và \texttt{mmap}:} \texttt{minicontainer} lưu mỗi image thành một cây thư
-          mục \emph{rootfs} gộp sẵn dưới \texttt{/var/lib/minicontainer/images/} thay cho lớp phủ OverlayFS để
-          giảm phụ thuộc RAM gắn kết lớp trên TV Box. Ngoài ra, \texttt{mmap()} ánh xạ trực tiếp nội dung tệp
-          vào trang nhớ ảo của tiến trình (\emph{page fault} nạp trang từ cache hoặc đĩa), nhưng việc chia sẻ
-          vùng nhớ vẫn cần đồng bộ và lời gọi \texttt{msync()} nếu cần đẩy dữ liệu xuống đĩa bền vững
-          \cite{os_slides}.
-\end{itemize}
-
-\begin{lesson}[Tại sao thiếu quyền \texttt{o+x} trên đường dẫn tới rootfs lại gây lỗi ``Permission denied''?]
-Ở mô hình user namespace 1-UID của \texttt{minicontainer}, tiến trình bên trong mang \texttt{UID 0} (tưởng
-như là root), nhưng đối với nhân Linux khi đi qua các thư mục của máy chủ, nó thực chất là \texttt{UID 65534}
-(\texttt{nobody} — rơi vào lớp \textbf{others}, không phải chủ sở hữu hay nhóm). Chỉ cần \emph{một} thư mục
-cha trên đường dẫn (ví dụ \texttt{/root} quyền \texttt{0700} hoặc \texttt{/home/user} quyền \texttt{0750})
-thiếu bit thực thi cho người khác (\texttt{o+x}), bước phân giải đường dẫn sẽ bị chặn đứng dù tệp đích có
-quyền \texttt{0755}. Đó là lý do \texttt{minicontainer} dùng hàm \texttt{rootfs\_reachable()} trong \texttt{run.c}
-để kiểm tra trước và chỉ rõ đúng câu lệnh \texttt{sudo chmod o+x <thư mục>}, kèm \texttt{umask(022)} ngay
-từ lúc khởi động.
-\end{lesson}
 
 \begin{figure}[htbp]
     \centering
@@ -398,16 +180,15 @@ từ lúc khởi động.
         inb/.style={rectangle, draw=sami2!85!black, thick, fill=sami2!10, rounded corners=2pt, align=center, minimum height=0.82cm, inner sep=3pt},
         arr/.style={-{Stealth[length=1.9mm]}, thick}
     ]
-        %% Panel (a): fd -> open file description -> inode + links
-        \node[font=\footnotesize\bfseries, text=maincolor] at (3.6, 2.85) {(a) Liên kết tên, mô tả tệp mở (\texttt{dup} vs \texttt{open}) và \texttt{inode}};
-        \node[bx, fill=maincolor!10, draw=maincolor, text width=1.60cm] (fda) at (0.35, 1.45) {\texttt{fd 3} (\texttt{open})};
-        \node[bx, fill=maincolor!10, draw=maincolor, text width=1.60cm] (fdb) at (0.35, 0.55) {\texttt{fd 4} (\texttt{dup 3})};
-        \node[bx, fill=sami5!12, draw=sami5!90!black, text width=2.15cm] (ofd1) at (3.00, 1.00) {Open file desc. 1\\{\tiny chung offset = 8 B}};
-        \node[bx, fill=maincolor!10, draw=maincolor, text width=1.60cm] (fdc) at (0.35, -0.60) {\texttt{fd 5} (\texttt{open})};
-        \node[bx, fill=sami5!12, draw=sami5!90!black, text width=2.15cm] (ofd2) at (3.00, -0.60) {Open file desc. 2\\{\tiny offset riêng = 0 B}};
-        \node[bx, draw=black!65, dashed, text width=2.25cm] (sym) at (6.05, 1.98) {Symlink (inode khác)\\{\tiny chứa chuỗi đích}};
-        \node[inb, text width=2.25cm] (ino) at (6.05, 0.45) {\textbf{inode 42}\\{\tiny mode, UID, size}\\\texttt{nlink = 2}};
-        \node[bx, fill=black!8, text width=2.25cm] (dat) at (6.05, -0.95) {Dãy byte dữ liệu\\trên khối đĩa};
+        \node[font=\footnotesize\bfseries, text=maincolor] at (3.6, 2.70) {a) Mô tả tệp mở và liên kết inode};
+        \node[bx, fill=maincolor!10, draw=maincolor, text width=1.60cm] (fda) at (0.35, 1.40) {fd 3: open};
+        \node[bx, fill=maincolor!10, draw=maincolor, text width=1.60cm] (fdb) at (0.35, 0.50) {fd 4: dup 3};
+        \node[bx, fill=sami5!12, draw=sami5!90!black, text width=2.15cm] (ofd1) at (3.00, 0.95) {Open file desc. 1\\{\tiny chung offset}};
+        \node[bx, fill=maincolor!10, draw=maincolor, text width=1.60cm] (fdc) at (0.35, -0.58) {fd 5: open};
+        \node[bx, fill=sami5!12, draw=sami5!90!black, text width=2.15cm] (ofd2) at (3.00, -0.58) {Open file desc. 2\\{\tiny offset riêng}};
+        \node[bx, draw=black!65, dashed, text width=2.45cm] (sym) at (6.05, 1.92) {Symlink\\{\tiny inode riêng, chuỗi đích}};
+        \node[inb, text width=2.25cm] (ino) at (6.05, 0.42) {\textbf{inode}\\{\tiny mode, UID, size}\\nlink = 2};
+        \node[bx, fill=black!8, text width=2.25cm] (dat) at (6.05, -0.92) {Khối dữ liệu đĩa};
 
         \draw[arr] (fda.east) -- (ofd1.west);
         \draw[arr] (fdb.east) -- (ofd1.west);
@@ -415,195 +196,25 @@ từ lúc khởi động.
         \draw[arr] (ofd1.east) -- (ino.west);
         \draw[arr] (ofd2.east) -- (ino.west);
         \draw[arr] (ino.south) -- (dat.north);
-        \draw[arr, dashed, sami3] (sym.south) -- node[right=2pt, font=\tiny]{resolve} (ino.north);
+        \draw[arr, dashed, sami3] (sym.south) -- node[right=2pt, font=\tiny]{phân giải} (ino.north);
 
-        %% Panel (b): path lookup + o+x + chroot
-        \draw[dashed, black!35] (7.65, 3.05) -- (7.65, -1.50);
-        \node[font=\footnotesize\bfseries, text=maincolor] at (11.55, 2.85) {(b) Kiểm tra \texttt{o+x} khi \emph{path lookup} và \texttt{chroot}};
-        \node[bx, text width=1.10cm] (r0) at (8.60, 1.78) {\texttt{/}\\{\tiny o+x}};
-        \node[bx, text width=1.45cm] (r1) at (10.45, 1.78) {\texttt{/var/lib}\\{\tiny \textcolor{sami3}{\textbf{cần o+x}}}};
-        \node[bx, text width=1.75cm] (r2) at (12.60, 1.78) {\texttt{images/alp}\\{\tiny rootfs đích}};
-        \node[bx, fill=sami2!12, draw=sami2!85!black, text width=2.95cm] (cr) at (10.55, 0.15) {Sau \texttt{chroot(rootfs)}:\\gốc \texttt{/} mới = \texttt{images/alp}};
-        \node[bx, fill=maincolor!10, draw=maincolor, text width=1.35cm] (app) at (13.85, 0.65) {\texttt{/app}\\{\tiny 0755}};
-        \node[bx, fill=sami3!10, draw=sami3, text width=1.35cm] (prc) at (13.85, -0.35) {\texttt{/proc}\\{\tiny procfs}};
-        \node[font=\tiny, text=sami3, align=left, text width=6.5cm] at (11.45, -1.15)
-            {Nếu bất kỳ thư mục cha nào thiếu \texttt{o+x}, UID 65534 bị nhân chặn ngay\\trước khi chạm vào rootfs (xuất phát từ quy tắc bit \texttt{x} của thư mục).};
+        \draw[dashed, black!35] (7.65, 2.90) -- (7.65, -1.35);
+        \node[font=\footnotesize\bfseries, text=maincolor] at (11.55, 2.70) {b) Phân giải đường dẫn và chroot};
+        \node[bx, text width=1.10cm] (r0) at (8.60, 1.65) {/\\{\tiny o+x}};
+        \node[bx, text width=1.45cm] (r1) at (10.45, 1.65) {/var/lib\\{\tiny o+x}};
+        \node[bx, text width=1.75cm] (r2) at (12.60, 1.65) {images/app\\{\tiny rootfs đích}};
+        \node[bx, fill=sami2!12, draw=sami2!85!black, text width=2.95cm] (cr) at (10.55, 0.08) {Sau chroot:\\gốc / mới = images/app};
+        \node[bx, fill=maincolor!10, draw=maincolor, text width=1.35cm] (app) at (13.85, 0.58) {/app};
+        \node[bx, fill=sami3!10, draw=sami3, text width=1.35cm] (prc) at (13.85, -0.40) {/proc\\{\tiny procfs}};
         \draw[arr] (r0.east) -- (r1.west);
         \draw[arr] (r1.east) -- (r2.west);
         \draw[arr] (r2.south) -- ++(0,-0.32) -| (cr.north);
         \draw[arr, maincolor] (cr.east) -- (app.west);
         \draw[arr, sami3] (cr.east) -- (prc.west);
     \end{tikzpicture}
-    \caption{Chuỗi truy cập tệp, quyền \texttt{o+x} và đổi gốc \texttt{chroot} \cite{os_slides}}
+    \caption[Cơ chế inode, mô tả tệp mở và đổi gốc chroot]{Cơ chế inode, mô tả tệp mở và đổi gốc chroot \cite{os_slides}}
     \label{fig:fs_theory}
 \end{figure}
-
-\subsection{Namespace}
-
-Namespace là cơ chế cô lập tài nguyên toàn cục của hệ thống sao cho mỗi nhóm tiến trình thuộc cùng một
-namespace chỉ nhìn thấy bản sao riêng của tài nguyên đó \cite{man_namespaces}. Có thể ví như \emph{nhiều căn
-phòng độc lập trong cùng toà nhà}: người trong phòng A nhìn danh sách số điện thoại nội bộ của riêng phòng
-A (PID 1) mà không biết phòng B đang có ai. Nhân Linux hỗ trợ tám loại namespace gồm mount, UTS, IPC, PID,
-network, user, cgroup và time. Namespace mới được tạo khi gọi \texttt{clone} hoặc \texttt{unshare} với cờ
-tương ứng, còn tiến trình khác có thể gia nhập namespace đang tồn tại bằng \texttt{setns}. Trong một PID
-namespace mới, tiến trình đầu tiên mang PID 1 và giữ vai trò init: thu dọn tiến trình con mồ côi, và khi tiến
-trình này kết thúc thì toàn bộ tiến trình bên trong đều dừng theo.
-
-\subsection{User namespace và Capabilities}
-
-User namespace cho phép ánh xạ định danh người dùng UID và nhóm GID giữa bên trong và bên ngoài container,
-nhờ đó tiến trình có thể giữ quyền root với UID 0 trong container nhưng vẫn tương ứng với tài khoản không
-đặc quyền (\texttt{65534}) trên máy chủ — giống như \emph{giám đốc trong một vở kịch} chỉ có quyền ``toàn
-năng'' trên sân khấu, bước ra khỏi rạp vẫn là khách thường. Song song đó, quyền hạn toàn cục của root trong
-Linux được chia nhỏ thành khoảng bốn mươi \emph{capabilities} độc lập như chùm 40 chìa khoá nhỏ (ví dụ
-\texttt{CAP\_SYS\_ADMIN} hay \texttt{CAP\_SYS\_CHROOT}) \cite{capabilities}. Lược bỏ các chìa không cần
-thiết giúp giới hạn tiến trình ở mức đặc quyền tối thiểu.
-
-\subsection{Cgroup v2}
-
-Control group (cgroup) gom các tiến trình thành nhóm để nhân theo dõi và giới hạn mức sử dụng tài nguyên
-\cite{cgroupv2} — tương tự \emph{đồng hồ điện nước và cầu dao riêng} lắp cho từng căn hộ. Từ phiên bản 2,
-mọi bộ điều khiển như \texttt{memory}, \texttt{cpu}, \texttt{pids} hay \texttt{io} đều được tổ chức trên một
-cây phân cấp duy nhất gắn tại \texttt{/sys/fs/cgroup}, mỗi nhóm tương ứng một thư mục và từng hạn mức là một
-tệp cấu hình. Từ nhân 5.14 trở đi, ghi \texttt{1} vào \texttt{cgroup.kill} cho phép kết thúc đồng bộ mọi
-tiến trình con cháu trong nhóm chỉ bằng một thao tác.
-
-\subsection{Seccomp-BPF}
-
-Seccomp-BPF cho phép tiến trình nạp vào nhân một chương trình lọc viết bằng tập lệnh BPF trước khi thực thi
-ứng dụng \cite{seccomp} — giống \emph{cổng kiểm soát an ninh} đặt ngay trước cửa nhân Linux. Với mỗi lời
-gọi hệ thống phát sinh từ User Mode, nhân đưa mã lời gọi và mã kiến trúc CPU qua bộ lọc để quyết định cho
-phép, trả mã lỗi (\texttt{EPERM}) hay kết thúc tiến trình. Bộ lọc được kế thừa qua \texttt{fork} và
-\texttt{execve} và \emph{không thể gỡ bỏ} sau khi đã nạp; để nạp được mà không cần đặc quyền toàn cục,
-trình gọi phải bật trước cờ \texttt{PR\_SET\_NO\_NEW\_PRIVS}.
-
-\subsection{Chuẩn đóng gói OCI}
-
-Chuẩn OCI quy định cấu trúc đóng gói và phân phối image container \cite{oci,ocidist} — giống \emph{thùng hàng
-tiêu chuẩn hoá có danh mục và tem niêm phong}. Một image gồm bảng kê khai \emph{manifest} liệt kê danh sách
-các lớp, từng lớp là tệp tar nén lưu các thay đổi so với lớp trước, kèm tệp cấu hình ghi lệnh mặc định,
-biến môi trường và thư mục làm việc. Mỗi thành phần đều gắn mã băm SHA-256 để kiểm tra tính toàn vẹn sau khi
-tải về.
-
-\subsection{Luồng thực thi \texttt{minicontainer run} trong nhân Linux}
-\label{sec:theory_walkthrough}
-
-Để ghép toàn bộ mảnh ghép lý thuyết trên thành một bức tranh liền mạch, hãy lần vết câu lệnh cụ thể:
-\begin{center}
-    \texttt{sudo minicontainer run -{}-image alpine-3.19 -{}-ram 64M -{}-cpu 20 -{}-net=bridge /bin/sh}
-\end{center}
-Từ lúc nhấn Enter tới khi ứng dụng thoát, nhân Linux thực thi \textbf{8 bước liên hoàn} như sơ đồ
-Hình~\ref{fig:run_walkthrough}:
-
-\begin{figure}[htbp]
-    \centering
-    \begin{tikzpicture}[
-        font=\scriptsize,
-        b1/.style={rectangle, draw=maincolor, thick, fill=maincolor!7, rounded corners=2pt, text width=3.35cm, minimum height=1.22cm, align=center, inner sep=3pt},
-        b2/.style={rectangle, draw=sami5!90!black, thick, fill=sami5!10, rounded corners=2pt, text width=3.35cm, minimum height=1.22cm, align=center, inner sep=3pt},
-        b3/.style={rectangle, draw=sami3!85!black, thick, fill=sami3!8, rounded corners=2pt, text width=3.35cm, minimum height=1.22cm, align=center, inner sep=3pt},
-        b4/.style={rectangle, draw=sami2!85!black, thick, fill=sami2!10, rounded corners=2pt, text width=3.35cm, minimum height=1.22cm, align=center, inner sep=3pt},
-        arr/.style={-{Stealth[length=2mm]}, thick}
-    ]
-        \node[b1] (s1) at (0, 0) {\textbf{1. Kiểm tra \& chuẩn bị}\\Quyền root, \texttt{o+x}, ELF,\\tạo \texttt{/app}, cgroup v2};
-        \node[b1] (s2) at (3.9, 0) {\textbf{2. Tách không gian tên}\\\texttt{clone()} 6 cờ \texttt{CLONE\_NEW*}\\+ 2 ống \texttt{ready}/\texttt{go}};
-        \node[b2] (s3) at (7.8, 0) {\textbf{3. Bắt tay cha--con}\\\texttt{uid\_map} $0\!\to\!65534$,\\\texttt{cgroup.procs}, \texttt{veth}/NAT};
-        \node[b2] (s4) at (11.7, 0) {\textbf{4. Mạng \& môi trường}\\\texttt{ioctl} gán IP, bật \texttt{lo},\\nạp \texttt{env}, \texttt{setsid()}};
-
-        \node[b3] (s5) at (11.7, -1.85) {\textbf{5. Dựng cây hệ thống tệp}\\\texttt{MS\_PRIVATE}, \texttt{/dev} tmpfs,\\bind, \texttt{chroot}, \texttt{/proc}, RO};
-        \node[b3] (s6) at (7.8, -1.85) {\textbf{6. Khoá bảo mật}\\\texttt{rlimit}, bỏ caps,\\\texttt{NO\_NEW\_PRIVS} + Seccomp};
-        \node[b4] (s7) at (3.9, -1.85) {\textbf{7. Thực thi \& giám sát}\\\texttt{execvp("/bin/sh")} PID 1,\\cha đợi \texttt{pidfd}/\texttt{epoll}};
-        \node[b4] (s8) at (0, -1.85) {\textbf{8. Thu dọn triệt để}\\\texttt{cgroup.kill}, gỡ mạng,\\xoá state $\to$ 0 RAM};
-
-        \draw[arr] (s1) -- (s2); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (s4);
-        \draw[arr] (s4.south) -- (s5.north);
-        \draw[arr] (s5) -- (s6); \draw[arr] (s6) -- (s7); \draw[arr] (s7) -- (s8);
-    \end{tikzpicture}
-    \caption{Tám bước thực thi \texttt{minicontainer run} trong nhân Linux}
-    \label{fig:run_walkthrough}
-\end{figure}
-
-\begin{enumerate}[leftmargin=1.15cm]
-    \item \textbf{Chuẩn bị ở phía cha (HĐH: quyền \texttt{o+x}, ELF, cgroup v2):} Tiến trình cha đặt
-          \texttt{umask(022)}, xác nhận đang có quyền root, kiểm tra quyền đi qua \texttt{o+x} trên toàn bộ
-          đường dẫn tới rootfs, tạo sẵn \texttt{/proc}, \texttt{/dev}, \texttt{/app} (0755, 65534:65534),
-          đọc phần đầu ELF của \texttt{/bin/sh} khớp CPU, rồi tạo thư mục nhóm mới dưới \texttt{/sys/fs/cgroup}
-          và ghi \texttt{memory.max=67108864}, \texttt{cpu.max=20000 100000}.
-    \item \textbf{Gọi \texttt{clone()} (HĐH: tạo tiến trình, namespace):} Cha mở hai \emph{ordinary pipe}
-          (\texttt{ready}, \texttt{go}) rồi gọi \texttt{clone()} với 6 cờ \texttt{CLONE\_NEW*}. Nhân cấp một
-          \texttt{task\_struct} mới giữ vai trò \textbf{PID 1} trong PID namespace mới.
-    \item \textbf{Đồng bộ \texttt{ready}/\texttt{go} (HĐH: IPC blocking, userns, cgroup, veth):} Con gửi byte
-          \texttt{"r"} rồi ngủ trên ống \texttt{go}; cha ghi \texttt{deny} vào \texttt{setgroups}, ánh xạ
-          \texttt{0 $\rightarrow$ 65534}, đưa PID con vào \texttt{cgroup.procs}, dựng đầu dây \texttt{veth}
-          cắm vào cầu \texttt{mcbr0}, cài NAT rồi gửi byte xác nhận kèm cấu hình mạng qua ống \texttt{go}.
-    \item \textbf{Mạng và biến môi trường (HĐH: \texttt{ioctl}, tín hiệu):} Con tỉnh dậy, gọi \texttt{ioctl}
-          gán IP và bật \texttt{lo}, nạp biến môi trường khi thư mục trạng thái máy chủ còn nhìn thấy; nếu chạy
-          nền thì gọi \texttt{setsid()} tách phiên đầu cuối để tránh \texttt{SIGHUP}.
-    \item \textbf{Cây hệ thống tệp (HĐH: mount, tmpfs, \texttt{chroot}, procfs):} Con gọi
-          \texttt{setgid/setuid(0)}, đặt \texttt{MS\_PRIVATE}, gắn \texttt{/dev} dạng \texttt{tmpfs}, bind
-          mount các đường dẫn từ máy chủ, gọi \texttt{chroot()} dời gốc \texttt{/}, cài DNS/\texttt{/etc/hosts},
-          gắn \texttt{/proc} mới và khoá ghi chỉ đọc (nếu bật \texttt{--read-only}).
-    \item \textbf{Thu hẹp đặc quyền (HĐH: rlimit, capabilities, Seccomp-BPF):} Áp trần \texttt{rlimit}, lược
-          bỏ capabilities chỉ giữ 2 quyền mạng tối thiểu, bật \texttt{PR\_SET\_NO\_NEW\_PRIVS} rồi nạp bộ lọc
-          Seccomp-BPF không thể gỡ bỏ ngay trước cửa chạy ứng dụng.
-    \item \textbf{Nạp ứng dụng và theo dõi (HĐH: \texttt{execvp}, \texttt{pidfd}/\texttt{epoll}):} Con gọi
-          \texttt{execvp("/bin/sh", ...)} thay thế ảnh tiến trình thành shell đích tại PID 1; cha chờ sự kiện
-          kết thúc qua \texttt{pidfd\_open} + \texttt{epoll} (hoặc lưu trạng thái rồi thoát nếu chạy nền).
-    \item \textbf{Kết thúc và thu hồi (HĐH: \texttt{wait}, \texttt{cgroup.kill}, \texttt{unlink}):} Khi shell
-          thoát (hoặc nhận \texttt{stop}), cha dọn đồng bộ nhóm tiến trình qua \texttt{cgroup.kill}, xoá luật
-          NAT/cặp \texttt{veth}, gọi \texttt{state\_unlink\_all()} gỡ sạch tệp trạng thái rồi tự thoát về 0
-          tiến trình, \SI{0}{KB} RAM rảnh.
-\end{enumerate}
-
-Bảng~\ref{tab:theory_map} đối chiếu gọn các chủ đề lý thuyết với cơ chế cụ thể trong \texttt{minicontainer},
-còn Bảng~\ref{tab:glossary} tóm tắt nhanh các thuật ngữ cốt lõi dành cho người đọc mới.
-
-\begin{table}[htbp]
-    \centering
-    \caption{Đối chiếu lý thuyết HĐH với cơ chế của minicontainer}
-    \label{tab:theory_map}
-    \small
-    \begin{tabularx}{\textwidth}{@{}L{4.7cm}Z@{}}
-        \toprule
-        \textbf{Nội dung lý thuyết} & \textbf{Cơ chế minicontainer sử dụng}\\
-        \midrule
-        Tiến trình, PCB, trạng thái, chuyển ngữ cảnh & \texttt{clone}, \texttt{execvp}, \texttt{wait}/\texttt{pidfd\_open}, \texttt{/proc/<pid>/stat}, bộ xử lý tín hiệu, \texttt{setsid()}\\
-        Namespace, user namespace, capabilities & 5+1 cờ \texttt{CLONE\_NEW*}, ánh xạ UID/GID 0 sang 65534, chỉ giữ 2 capabilities mạng\\
-        Lập lịch CPU và quản lý tài nguyên & cgroup v2: \texttt{memory.max}, \texttt{cpu.max}, \texttt{pids.max}, \texttt{io.max}, \texttt{cgroup.kill}; đếm đĩa \texttt{nftw}\\
-        Lời gọi hệ thống và bảo vệ & Seccomp-BPF dùng chung \texttt{sc\_names[]} (21 cấm / 234 strict), \texttt{PR\_SET\_NO\_NEW\_PRIVS}\\
-        Hệ thống tệp, mount, quyền truy cập & rootfs gộp, \texttt{chroot}, \texttt{MS\_PRIVATE}, bind mount, \texttt{procfs}, \texttt{tmpfs}, \texttt{o+x}, \texttt{/app}\\
-        Vào/ra và giao tiếp liên tiến trình & Ống \texttt{ready}/\texttt{go}, ống nhật ký JSON (\texttt{dup2}), \texttt{ioctl} mạng, \texttt{pidfd} + \texttt{epoll}\\
-        \bottomrule
-    \end{tabularx}
-\end{table}
-
-\begin{table}[htbp]
-    \centering
-    \caption{Giải thích nhanh các thuật ngữ cốt lõi}
-    \label{tab:glossary}
-    \footnotesize
-    \renewcommand{\arraystretch}{1.14}
-    \begin{tabularx}{\textwidth}{@{}L{3.15cm}L{6.25cm}Z@{}}
-        \toprule
-        \textbf{Thuật ngữ} & \textbf{Giải thích dễ hiểu} & \textbf{Vai trò trong minicontainer}\\
-        \midrule
-        User / Kernel Mode & Hai mức quyền của CPU: thường và đặc quyền & Công cụ ở User Mode, gọi nhân qua syscall\\
-        System call & ``Phiếu yêu cầu'' gửi dịch vụ xuống nhân Linux & \texttt{clone}, \texttt{mount}, \texttt{chroot}, \texttt{prctl}, \texttt{execvp}\\
-        PCB / \texttt{task\_struct} & Hồ sơ quản lý một tiến trình nằm trong nhân & Lưu PID, namespace, tệp mở, cgroup\\
-        Zombie (\texttt{Z}) / Orphan & Con đã thoát chưa thu dọn / con mất cha sớm & \texttt{--init}, \texttt{subreaper}, đọc \texttt{/proc/<pid>/stat}\\
-        \texttt{inode} / \texttt{nlink} & Thẻ siêu dữ liệu của tệp và số tên trỏ tới nó & Đếm đĩa \texttt{nftw} tránh đếm trùng hard link\\
-        \texttt{fd} và \texttt{offset} & Số đại diện tệp đang mở và dấu trang đọc/ghi & \texttt{dup2()} chuyển hướng log sang ống JSON\\
-        Bit \texttt{x} thư mục (\texttt{o+x}) & ``Chìa khoá đi qua hành lang'' cho người khác & UID 65534 cần \texttt{o+x} trên đường tới rootfs\\
-        \texttt{mount} / \texttt{bind} & Gắn cây tệp hoặc thư mục vào vị trí mới, không chép & Gắn \texttt{-v HOST:CTR}, \texttt{/dev}, \texttt{/proc}, \texttt{/etc/hosts}\\
-        \texttt{chroot} & Dời thư mục gốc \texttt{/} của tiến trình vào thư mục con & Cô lập tầm nhìn tệp thay cho \texttt{pivot\_root}\\
-        \texttt{procfs} / \texttt{tmpfs} & Hệ tệp ảo đọc nhân / hệ tệp tạm nằm trên RAM & \texttt{/proc} mới ẩn host; 4 vùng ghi khi RO\\
-        Namespace & ``Căn phòng'' tách tầm nhìn tài nguyên hệ thống & 5 mặc định + Network tách biệt dịch vụ\\
-        Cgroup v2 & ``Đồng hồ và cầu dao'' giới hạn tài nguyên nhóm & Áp \texttt{memory.max}, \texttt{cpu.max}, \texttt{pids.max}, \texttt{io.max}\\
-        Seccomp-BPF & ``Cổng an ninh'' lọc lời gọi hệ thống trong nhân & Bảng \texttt{sc\_names[]} chặn syscall nguy hiểm\\
-        ELF và ABI & Định dạng tệp chạy Linux và quy ước phần cứng CPU & \texttt{ship} lọc/từ chối ELF sai CPU, không giả lập\\
-        \bottomrule
-    \end{tabularx}
-\end{table}
 
 \section{Đặt vấn đề}
 
@@ -614,7 +225,7 @@ thái đầy đủ nhưng đòi hỏi duy trì các tiến trình dịch vụ n�
 container nào.
 
 Trên các thiết bị nhúng có tài nguyên hạn chế, chi phí bộ nhớ cố định của dịch vụ nền cùng độ trễ truyền
-yêu cầu qua nhiều tầng trở thành rào cản lớn. Ngược lại, các lớp thực thi mức thấp như \texttt{runc} tuy gọn
+yêu cầu qua nhiều tầng trở thành rào cản lớn. Ngược lại, các lớp thực thi mức thấp như runc tuy gọn
 nhẹ nhưng chỉ phụ trách chạy đơn lẻ từng container, thiếu chức năng quản lý image, thiết lập mạng, giám sát
 tài nguyên hoàn chỉnh hay chuyển đổi ứng dụng giữa các kiến trúc CPU khác nhau.
 
@@ -691,35 +302,39 @@ Quá trình thiết kế tuân theo bốn nguyên tắc trong Bảng~\ref{tab:pr
 
 Bảng~\ref{tab:target} tóm tắt phạm vi và đối tượng sử dụng của hệ thống.
 
-\begin{table}[htbp]
-    \centering
-    \caption{Phạm vi và đối tượng sử dụng}
-    \label{tab:target}
-    \small
-    \begin{tabularx}{\textwidth}{@{}L{3.3cm}Z@{}}
-        \toprule
-        \textbf{Hạng mục} & \textbf{Phạm vi áp dụng}\\
-        \midrule
-        Thiết bị mục tiêu &
-            \textbullet~Thiết bị chính: TV Box dùng chip Amlogic hoặc Allwinner, máy tính nhúng như Raspberry Pi hay Orange Pi có 1--2 GB RAM.\newline
-            \textbullet~Môi trường bổ trợ: máy Linux x86\_64, Windows qua WSL2 và macOS qua máy ảo Linux.\\
-        \addlinespace[4pt]
-        Đối tượng sử dụng &
-            \textbullet~Người vận hành thiết bị biên cần chạy nhiều dịch vụ nhỏ tách biệt.\newline
-            \textbullet~Sinh viên và lập trình viên thực hành cô lập tiến trình, thử nghiệm ứng dụng qua menu tương tác hoặc dòng lệnh.\\
-        \addlinespace[4pt]
-        Ứng dụng trọng tâm &
-            \textbullet~Dịch vụ IoT nội bộ như trung chuyển MQTT, thu thập dữ liệu cảm biến và dịch vụ web nhẹ có ánh xạ cổng.\newline
-            \textbullet~Chạy phần mềm có sẵn từ Docker Hub như Python, Node.js, Go, Java kèm giới hạn RAM và CPU.\newline
-            \textbullet~Đóng gói container đang chạy để chuyển sang máy khác kiến trúc CPU mà không cần giả lập.\\
-        \addlinespace[4pt]
-        Ngoài phạm vi &
-            \textbullet~Điều phối cụm nhiều máy như Kubernetes, Docker Swarm hay Docker Compose.\newline
-            \textbullet~Khởi chạy bằng tài khoản người dùng thường: chương trình vẫn cần quyền root trên máy chủ để tạo cgroup, gắn hệ thống tệp và dựng cầu nối mạng, chỉ ánh xạ sang tài khoản không đặc quyền bên trong container.\newline
-            \textbullet~Giả lập CPU khác kiến trúc bằng QEMU hoặc chạy container Windows.\\
-        \bottomrule
-    \end{tabularx}
-\end{table}
+{\small
+\begin{longtable}{@{}L{3.3cm}L{\dimexpr\textwidth-3.3cm-2\tabcolsep\relax}@{}}
+    \caption{Phạm vi và đối tượng sử dụng}\label{tab:target}\\
+    \toprule
+    \textbf{Hạng mục} & \textbf{Phạm vi áp dụng}\\
+    \midrule
+    \endfirsthead
+    \caption[]{Phạm vi và đối tượng sử dụng (tiếp theo)}\\
+    \toprule
+    \textbf{Hạng mục} & \textbf{Phạm vi áp dụng}\\
+    \midrule
+    \endhead
+    \bottomrule
+    \endfoot
+    Thiết bị mục tiêu &
+        \textbullet~Thiết bị chính: TV Box dùng chip Amlogic hoặc Allwinner, máy tính nhúng như Raspberry Pi hay Orange Pi có 1-2 GB RAM.\newline
+        \textbullet~Môi trường bổ trợ: máy Linux x86\_64, Windows qua WSL2 và macOS qua máy ảo Linux.\\
+    \addlinespace[4pt]
+    Đối tượng sử dụng &
+        \textbullet~Người vận hành thiết bị biên cần chạy nhiều dịch vụ nhỏ tách biệt.\newline
+        \textbullet~Sinh viên và lập trình viên thực hành cô lập tiến trình, thử nghiệm ứng dụng qua menu tương tác hoặc dòng lệnh.\\
+    \addlinespace[4pt]
+    Ứng dụng trọng tâm &
+        \textbullet~Dịch vụ IoT nội bộ như trung chuyển MQTT, thu thập dữ liệu cảm biến và dịch vụ web nhẹ có ánh xạ cổng.\newline
+        \textbullet~Chạy phần mềm có sẵn từ Docker Hub như Python, Node.js, Go, Java kèm giới hạn RAM và CPU.\newline
+        \textbullet~Đóng gói container đang chạy để chuyển sang máy khác kiến trúc CPU mà không cần giả lập.\\
+    \addlinespace[4pt]
+    Ngoài phạm vi &
+        \textbullet~Điều phối cụm nhiều máy như Kubernetes, Docker Swarm hay Docker Compose.\newline
+        \textbullet~Khởi chạy bằng tài khoản người dùng thường: chương trình vẫn cần quyền root trên máy chủ để tạo cgroup, gắn hệ thống tệp và dựng cầu nối mạng, chỉ ánh xạ sang tài khoản không đặc quyền bên trong container.\newline
+        \textbullet~Giả lập CPU khác kiến trúc bằng QEMU hoặc chạy container Windows.\\
+\end{longtable}
+}
 
 \section{Phương pháp thực hiện}
 

@@ -8,57 +8,32 @@ triển tiếp theo cho công cụ.
 
 \section{Tổng kết kết quả}
 
-Nhóm đã xây dựng và kiểm thử hoàn chỉnh \texttt{minicontainer} viết bằng ngôn ngữ C11 (27 tệp \texttt{.c} và 5
-tệp \texttt{.h}), biên dịch liên kết tĩnh với \texttt{musl} thành một tệp thực thi duy nhất từ \SI{309160}{B}
-đến \SI{333760}{B} (\num{301.9}--\SI{325.9}{KiB}, dưới ngưỡng \SI{360}{KiB} = \SI{368640}{B}) cho bốn kiến trúc
-CPU, gọi trực tiếp các cơ chế của nhân Linux thay cho mô hình dịch vụ nền thường trực. Khi không có container
-hoạt động, số tiến trình và lượng RAM quản lý đều bằng 0; khi container đang chạy, tiến trình giám sát ngắn hạn
-chỉ dùng \num{568}--\SI{596}{KiB} bộ nhớ vật lý (RSS).
-
-Xét ở góc độ học phần Hệ điều hành, đề tài cho thấy chỉ cần nắm vững và vận dụng trực tiếp hai trừu tượng nền
-tảng của nhân Linux là \emph{tiến trình} (vòng đời \texttt{clone}/\texttt{execvp}/\texttt{wait},
-\texttt{pidfd}, tín hiệu, đường ống IPC, cgroup v2) và \emph{hệ thống tệp} (\texttt{inode}, quyền
-\texttt{o+x}, bộ mô tả tệp, \texttt{mount}, \texttt{chroot}, \texttt{procfs}, \texttt{tmpfs}), ta có thể xây
-dựng được một công cụ chạy container hoàn chỉnh, gọn nhẹ mà không cần dịch vụ nền.
-
-Trên thiết bị mục tiêu TV Box Amlogic S905W (\SI{1.8}{\giga\byte} RAM, 0 Swap), hệ thống đáp ứng đầy đủ sáu
-trên bảy yêu cầu thiết kế và đạt một phần ở giới hạn dung lượng đĩa:
-\begin{itemize}[leftmargin=1.2cm]
-    \item \textbf{Hiệu năng vượt trội:} Thời gian khởi động lạnh đạt trung vị \SI{63}{\milli\second} qua 1000
-          lượt chạy, nhanh hơn Docker khoảng 26 lần trong cùng phiên đo đối chứng (\SI{64}{\milli\second} so
-          với \SI{1641}{\milli\second}) và tiết kiệm hoàn toàn \SI{213}{\mega\byte} RAM rảnh.
-    \item \textbf{Cô lập và bảo mật gọn nhẹ:} Kết hợp sáu namespace, ánh xạ UID $0\to 65534$, tước capabilities
-          và một bảng tên Seccomp-BPF duy nhất (\texttt{sc\_names[310]}) dùng chung năm kiến trúc CPU (21 cấm
-          mặc định, 234 cho phép chế độ nghiêm ngặt).
-    \item \textbf{Vận hành thực chiến và chuyển máy đa CPU:} Hỗ trợ tải ảnh OCI kiểm SHA-256, tạo sẵn vùng làm
-          việc \texttt{/app}, chẩn đoán sớm quyền root và \texttt{o+x}, cài gói trực tiếp từ menu (ghi
-          \texttt{packages} và \texttt{Dockerfile}) để tự tái tạo gói \emph{native} khi mở gói, cùng cơ chế mang
-          \texttt{image-ref} giúp máy nhận kho trống vẫn tiếp tục đóng gói sang CPU khác.
-    \item \textbf{Kiểm chứng đồng bộ trên phần cứng thật:} Đạt 166/0/1 trên TV Box (16-12), 168/0/4 trên Laptop
-          (25-12), giao diện 36/0/0 root (25-12) và 35/0/1 non-root (20-12), PTY 15/15 (20-12), ma trận ship
-          25/25 và chuỗi \texttt{demo03} 17/17 (24-12), ứng dụng nặng hai chiều 7/7 và 6/6 (0 ELF lạ), cùng
-          chuỗi khứ hồi TUI 3 bước Laptop $\leftrightarrow$ TV Box hoàn tất sạch 0 container ma (25-12).
+Đề tài đã xây dựng hoàn chỉnh minicontainer bằng C11, liên kết tĩnh với musl thành một tệp thực thi duy nhất
+nhỏ gọn dưới \SI{360}{KiB} cho bốn kiến trúc CPU. Do gọi trực tiếp các cơ chế của nhân Linux thay cho dịch
+vụ nền thường trực, công cụ không chiếm RAM khi rảnh và đáp ứng đầy đủ sáu trên bảy yêu cầu thiết kế trên
+TV Box Amlogic S905W:
+\begin{itemize}[leftmargin=1.2cm, nosep]
+    \item \textbf{Hiệu năng:} Khởi động lạnh nhanh hơn Docker khoảng 26 lần với trung vị \SI{63}{\milli\second}
+          và tiết kiệm toàn bộ \SI{213}{\mega\byte} RAM nền của dịch vụ quản lý.
+    \item \textbf{Cô lập và bảo mật:} Kết hợp namespace, ánh xạ UID không đặc quyền, tước capabilities và
+          bộ lọc Seccomp-BPF dùng chung cho nhiều kiến trúc CPU.
+    \item \textbf{Vận hành và chuyển máy:} Hỗ trợ tải image chuẩn OCI, cài gói trực tiếp từ menu và đóng gói
+          chuyển container đa kiến trúc CPU không cần giả lập.
+    \item \textbf{Kiểm chứng thực tế:} Toàn bộ kịch bản kiểm thử chức năng, tương thích thiết bị, giao diện
+          và chuyển ứng dụng nặng hai chiều trên phần cứng thật đều đạt yêu cầu.
 \end{itemize}
 
 \section{Hạn chế và hướng phát triển}
 \label{sec:limits_dev}
 
-Thiết kế gọi thẳng nhân và không dùng dịch vụ nền giúp tiết kiệm tối đa tài nguyên nhưng vẫn còn các hạn chế
-sau cùng hướng khắc phục tương ứng:
-
-\begin{itemize}[leftmargin=1.2cm]
-    \item Giới hạn dung lượng đĩa dựa vào giám sát \texttt{nftw} định kỳ mỗi \SI{1}{\second} nên có thể trễ vài
-          giây, cần chuyển sang hạn mức thư mục của hệ thống tệp khi nhân hỗ trợ.
-    \item Chương trình vẫn cần quyền root máy chủ và mới ánh xạ một UID ($0\to 65534$) nên các image tự hạ quyền
-          sang tài khoản khác 0 sẽ gặp lỗi ở \texttt{setgroups}. Hướng xử lý là hỗ trợ dải nhiều UID liên tiếp
-          và uỷ quyền cgroup cho tài khoản thường.
-    \item Kho image lưu dạng thư mục gộp gây tốn dung lượng đĩa khi nhiều image chung nền và mới kiểm tra mã băm
-          SHA-256; có thể mở rộng bằng hệ thống tệp xếp lớp OverlayFS kết hợp xác thực chữ ký số.
-    \item Công cụ chưa bật namespace \texttt{cgroup} và \texttt{time}, chưa có lớp kiểm soát truy cập bắt buộc
-          như AppArmor hay SELinux; danh sách lọc nghiêm ngặt hiện vẫn cho phép \texttt{unshare}, \texttt{clone},
-          \texttt{clone3} và \texttt{setns} nên cần siết thêm hoặc dùng hồ sơ OCI riêng khi cần cách ly sâu hơn.
-    \item Do không duy trì dịch vụ nền, container không tự chạy lại sau khi thiết bị khởi động lại; có thể tích
-          hợp tự khởi chạy thông qua dịch vụ khởi tạo hệ điều hành như \texttt{systemd}.
-    \item Hai kiến trúc \texttt{armv7l}, \texttt{riscv64} và nhánh cài gói \texttt{apt-get} (Debian/Ubuntu) cần
-          được kiểm thử bổ sung trực tiếp trên phần cứng thật.
+Hệ thống vẫn còn một số hạn chế và hướng phát triển tiếp theo:
+\begin{itemize}[leftmargin=1.2cm, nosep]
+    \item \textbf{Giới hạn đĩa:} Giám sát định kỳ ở không gian người dùng còn độ trễ; cần chuyển sang hạn
+          mức thư mục của nhân khi hệ tệp hỗ trợ.
+    \item \textbf{Quyền người dùng:} Vẫn cần root máy chủ và mới ánh xạ một UID; hướng mở rộng là hỗ trợ dải
+          nhiều UID và uỷ quyền cgroup.
+    \item \textbf{Lưu trữ và bảo mật sâu:} Chưa dùng OverlayFS, chữ ký số image, AppArmor hay SELinux; cần
+          siết thêm danh sách Seccomp nghiêm ngặt khi yêu cầu cách ly cao.
+    \item \textbf{Tự khởi chạy và kiểm thử:} Chưa tự bật lại container sau khi khởi động lại máy; có thể
+          tích hợp systemd và kiểm thử thêm trên phần cứng armv7l, riscv64 cùng nhánh Debian/Ubuntu.
 \end{itemize}

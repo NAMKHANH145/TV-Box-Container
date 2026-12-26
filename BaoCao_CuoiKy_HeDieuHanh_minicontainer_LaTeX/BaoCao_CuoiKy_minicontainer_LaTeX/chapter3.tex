@@ -3,25 +3,16 @@
 %==================================================
 \chapter{KIẾN TRÚC VÀ THIẾT KẾ HỆ THỐNG}
 
-Chương này trình bày kiến trúc tổng thể và thiết kế chi tiết của \texttt{minicontainer} theo đúng luồng xử lý
-từ trên xuống dưới: bắt đầu từ cấu trúc bốn tầng và bản đồ mã nguồn ở Mục~3.1, đi qua Tầng giao diện (Mục~3.2),
-Tầng điều phối (Mục~3.3), Tầng cơ chế tương tác với nhân Linux (Mục~3.4), và khép lại bằng tổng hợp các quyết
-định đánh đổi kiến trúc cốt lõi ở Mục~3.5. Mỗi cơ chế đều gắn trực tiếp với tệp mã nguồn trong
-\texttt{build/src/} và giải thích rõ trình tự hoạt động để người đọc có thể lần theo từng bước từ lúc gõ lệnh
-cho tới khi ứng dụng chạy cô lập bên trong nhân.
+Chương này trình bày kiến trúc tổng thể và thiết kế của minicontainer theo luồng xử lý từ tầng giao
+diện, tầng điều phối đến tầng cơ chế tương tác với nhân Linux.
 
 \section{Kiến trúc tổng quát}
 
-Công cụ \texttt{minicontainer} được viết bằng ngôn ngữ C11 (27 tệp \texttt{.c} và 5 tệp \texttt{.h}, tổng cộng
-18.335 dòng mã \texttt{.c} hay 19.206 dòng nếu tính cả tiêu đề), biên dịch liên kết tĩnh với thư viện
-\texttt{musl} thành một tệp thực thi duy nhất có kích thước từ \SI{309160}{B} đến \SI{333760}{B}
-(\num{301.9}--\SI{325.9}{KiB}, dưới ngưỡng \SI{360}{KiB} = \SI{368640}{B}) tuỳ kiến trúc CPU. Chương trình
-không duy trì tiến trình dịch vụ nền và không phụ thuộc thư viện động trên máy đích. Toàn bộ tệp thực thi gói
-gọn phần lõi điều phối container, một bảng tên lời gọi hệ thống duy nhất dùng chung cho năm kiến trúc trong
-\texttt{seccomp.c}, giao diện dòng lệnh, menu toàn màn hình dùng trực tiếp \texttt{termios} và mã điều khiển
-ANSI, bộ đọc JSON gọn nhẹ \texttt{jsmn} cùng cơ chế gọi trực tiếp các công cụ chuẩn sẵn có trên hệ thống như
-\texttt{curl}, \texttt{tar}, \texttt{ip} và \texttt{iptables} theo mảng tham số cố định (không qua shell) để
-giữ kích thước nhỏ gọn và tránh rủi ro chèn lệnh.
+minicontainer được viết bằng ngôn ngữ C11, liên kết tĩnh với thư viện musl thành một tệp thực thi duy
+nhất không duy trì dịch vụ nền và không phụ thuộc thư viện động trên máy đích. Khi cần thực hiện các thao
+tác hệ thống sẵn có như tải tệp, giải nén hay cấu hình mạng, chương trình gọi trực tiếp các công cụ chuẩn
+như curl, tar, ip và iptables theo mảng tham số cố định không qua shell nhằm giữ gọn nhẹ và tránh rủi ro
+chèn lệnh.
 
 \begin{figure}[htbp]
     \centering
@@ -63,69 +54,67 @@ giữ kích thước nhỏ gọn và tránh rủi ro chèn lệnh.
 \end{figure}
 
 Kiến trúc hệ thống được tách thành bốn tầng rõ rệt như Hình~\ref{fig:arch}, trong đó tầng trên điều khiển
-xuống tầng dưới thông qua một cấu trúc cấu hình thống nhất (\texttt{struct cfg}). Bảng~\ref{tab:src_map} ánh
-xạ từng tầng sang các tệp mã nguồn và hàm cốt lõi trong thư mục \texttt{build/src/}.
-
-\begin{table}[htbp]
-    \centering
-    \caption{Tổ chức mã nguồn theo bốn tầng kiến trúc}
-    \label{tab:src_map}
-    \small
-    \begin{tabularx}{\textwidth}{@{}L{2.2cm}L{5.1cm}Z@{}}
-        \toprule
-        \textbf{Tầng} & \textbf{Tệp mã nguồn (\texttt{build/src/})} & \textbf{Trách nhiệm và hàm cốt lõi}\\
-        \midrule
-        1. Giao diện & \texttt{main.c}, \texttt{cli.c}, \texttt{menu.c}, \texttt{wizard.c}, \texttt{preflight.c}, \texttt{docker.c} & Đặt \texttt{umask(022)}, kiểm tra \texttt{needs\_root()} (10 lệnh), sửa lỗi gõ nhầm, Menu ANSI/\texttt{termios}, cài gói \texttt{ui\_pkg\_record()}, kiểm tra 11 mục \texttt{check}, dịch \texttt{docker run}\\
-        \addlinespace[2pt]
-        2. Điều phối & \texttt{run.c}, \texttt{state.c}, \texttt{log.c}, \texttt{exec.c}, \texttt{ship.c}, \texttt{shipwheel.c}, \texttt{multiarch.c}, \texttt{delta.c} & Kiểm tra \texttt{o+x} (\texttt{rootfs\_reachable}), chờ \texttt{pidfd\_open}+\texttt{epoll}, dọn 17 tệp trạng thái (\texttt{state\_unlink\_all}), lọc \texttt{apk info -q -R}, mang \texttt{image-ref}, tải wheel đích\\
-        \addlinespace[2pt]
-        3. Cơ chế nhân & \texttt{ns.c}, \texttt{namespace\_setup.c}, \texttt{cgroup\_v2.c}, \texttt{disk.c}, \texttt{seccomp.c}, \texttt{bridge.c} & \texttt{child\_fn()}, \texttt{userns\_map()}, \texttt{run\_init()}, \texttt{namespace\_child\_setup()}, \texttt{ro\_setup()}, đếm đĩa \texttt{nftw()}, bảng \texttt{sc\_names[310]}, cầu nối \texttt{mcbr0}\\
-        \addlinespace[2pt]
-        4. Kho OCI \& lõi & \texttt{img.c}, \texttt{pull.c}, \texttt{registry.c}, \texttt{layer.c}, \texttt{build.c}, \texttt{common.c}, \texttt{json.c} & Tải lớp kiểm SHA-256, chống Zip Bomb (200.000 mục / 4 GiB), dựng \texttt{Dockerfile} (FNV-1a), \texttt{pid\_running()} kiểm trạng thái \texttt{Z}, bộ đọc \texttt{jsmn.h}\\
-        \bottomrule
-    \end{tabularx}
-\end{table}
+xuống tầng dưới thông qua một cấu trúc cấu hình thống nhất struct cfg. 
 
 Nhìn tổng thể, luồng dữ liệu đi qua bốn tầng một chiều và nhất quán:
 \begin{itemize}[leftmargin=1.1cm]
     \item \textbf{Tầng giao diện} tiếp nhận mọi cách thao tác của người dùng (dòng lệnh, menu, hỏi đáp,
           kiểm tra máy, cú pháp Docker), kiểm tra quyền và chuẩn hoá tham số vào cùng một cấu trúc cấu hình.
     \item \textbf{Tầng điều phối} tổ chức các quy trình nhiều bước: dựng container qua ba chặng, quản lý vòng
-          đời qua tệp trạng thái trên đĩa (thay cho daemon), gia nhập container đang chạy và đóng gói chuyển máy
+          đời qua tệp trạng thái trên đĩa thay cho daemon, gia nhập container đang chạy và đóng gói chuyển máy
           đa kiến trúc CPU.
     \item \textbf{Tầng cơ chế} đóng gói các nhóm tương tác trực tiếp với nhân Linux (namespace, cgroup v2,
-          Seccomp-BPF, mạng \texttt{mcbr0}) và hệ thống lưu trữ (kho image OCI, \texttt{Dockerfile}) thành các
-          module độc lập để tái sử dụng đồng bộ cho cả \texttt{run}, \texttt{exec} và \texttt{build}.
+          Seccomp-BPF, mạng mcbr0 và hệ thống lưu trữ gồm kho image OCI, Dockerfile thành các
+          module độc lập để tái sử dụng đồng bộ cho cả run, exec và build.
     \item \textbf{Tầng nhân Linux} trực tiếp thực thi toàn bộ việc cô lập, áp hạn mức tài nguyên, định tuyến
           mạng và lọc lời gọi hệ thống mà không qua bất kỳ dịch vụ nền trung gian nào.
 \end{itemize}
+
+Bảng~\ref{tab:src_map} ánh xạ từng tầng sang các tệp mã nguồn và vai trò chính.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Tổ chức mã nguồn theo bốn tầng kiến trúc}
+    \label{tab:src_map}
+    \small
+    \begin{tabularx}{\textwidth}{@{}L{2.5cm}L{4.8cm}Z@{}}
+        \toprule
+        \textbf{Tầng} & \textbf{Tệp mã nguồn} & \textbf{Vai trò chính}\\
+        \midrule
+        1. Giao diện & main.c, cli.c, menu.c, wizard.c, preflight.c, docker.c & Nhận lệnh từ dòng lệnh, menu tương tác, chế độ hỏi đáp hoặc cú pháp Docker; kiểm tra quyền chạy, gợi ý sửa lỗi gõ nhầm, cài gói phần mềm trong container và kiểm tra điều kiện máy trước khi chạy.\\
+        \addlinespace[4pt]
+        2. Điều phối & run.c, state.c, log.c, exec.c, ship.c, shipwheel.c, multiarch.c, delta.c & Khởi tạo và theo dõi vòng đời container; lưu, tra cứu và xoá sạch tệp trạng thái, nhật ký; chạy thêm lệnh vào container đang hoạt động; đóng gói và chuyển container sang máy khác kiến trúc CPU.\\
+        \addlinespace[4pt]
+        3. Cơ chế nhân & ns.c, namespace\_setup.c, cgroup\_v2.c, disk.c, seccomp.c, bridge.c & Tạo không gian tên cô lập, ánh xạ quyền người dùng, dựng hệ thống tệp gốc và chế độ chỉ đọc; giới hạn RAM, CPU, số tiến trình và dung lượng đĩa; lọc lời gọi hệ thống nguy hiểm; thiết lập mạng cầu nối và ánh xạ cổng.\\
+        \addlinespace[4pt]
+        4. Kho OCI \& lõi & img.c, pull.c, registry.c, layer.c, build.c, common.c, json.c & Quản lý và tải image chuẩn OCI kèm kiểm tra toàn vẹn dữ liệu; giải nén lớp an toàn; dựng image từ Dockerfile; cung cấp các tiện ích dùng chung như kiểm tra tiến trình còn chạy và đọc dữ liệu JSON.\\
+        \bottomrule
+    \end{tabularx}
+\end{table}
 
 \section{Tầng giao diện}
 \label{sec:ui}
 
 Tầng giao diện quy năm lối vào của người dùng về chung một cấu trúc cấu hình thống nhất trước khi chuyển xuống
 tầng điều phối. Nhờ đầu mối thống nhất này, dù người dùng gõ lệnh trực tiếp, bấm chọn trên menu hay dùng cú
-pháp \texttt{docker run}, mọi thao tác đều đi qua cùng một bộ kiểm tra an toàn và luồng thực thi lõi.
+pháp docker run, mọi thao tác đều đi qua cùng một bộ kiểm tra an toàn và luồng thực thi lõi.
 
 \subsection{Giao diện dòng lệnh và chẩn đoán quyền sớm}
 
-Ngay khi hàm \texttt{main()} trong \texttt{main.c} khởi chạy, chương trình thực hiện bốn bước bảo vệ đầu vào
-trước khi định tuyến lệnh:
+Ngay khi chương trình khởi chạy, bốn bước kiểm tra đầu vào được thực hiện trước khi gọi lệnh:
 \begin{enumerate}[leftmargin=1.2cm]
-    \item \textbf{Đặt mặt nạ quyền chuẩn \texttt{umask(022)}:} Bảo đảm mọi tệp và thư mục tạo ra khi chạy dưới
-          \texttt{sudo} vẫn giữ quyền đọc cho người dùng thường, tránh lỗi bị khoá quyền về sau.
-    \item \textbf{Bật \texttt{PR\_SET\_CHILD\_SUBREAPER}:} Giúp tiến trình chính tự thu gom các tiến trình
-          cháu bị mồ côi khi chạy các tác vụ phụ trợ. (Riêng trong chế độ menu tương tác, cơ chế này được tắt
-          để tránh ảnh hưởng vòng đời các container chạy nền tách phiên.)
-    \item \textbf{Kiểm tra quyền quản trị \texttt{needs\_root()}:} Nhận diện đúng mười lệnh bắt buộc cần quyền
-          root máy chủ gồm \texttt{run}, \texttt{start}, \texttt{restart}, \texttt{stop}, \texttt{rm},
-          \texttt{shell}, \texttt{enter}, \texttt{exec}, \texttt{cp} và \texttt{build} (do phải ghi
-          \texttt{/sys/fs/cgroup}, dựng cầu mạng \texttt{mcbr0}/\texttt{iptables} và gắn kết hệ thống tệp). Nếu
-          người dùng gọi khi chưa phải root, hàm \texttt{root\_required()} lập tức báo \texttt{needs root} và in
-          lại nguyên câu lệnh kèm \texttt{sudo} thay vì để lỗi \texttt{Permission denied} phát sinh sâu trong
-          nhân; các lệnh chỉ đọc như \texttt{ps}, \texttt{images} hay \texttt{--help} vẫn chạy bình thường.
-    \item \textbf{Gợi ý sửa lỗi gõ nhầm:} Đối chiếu tên lệnh bằng khoảng cách Damerau-Levenshtein để gợi ý ngay
-          lệnh gần nhất (ví dụ gõ nhầm \texttt{sotp} sẽ gợi ý \texttt{stop}).
+    \item \textbf{Thiết lập quyền mặc định cho tệp mới:} Chương trình đặt umask 022 để mọi tệp và thư mục
+          tạo ra dưới quyền sudo vẫn giữ quyền đọc cho người dùng thường, tránh bị khoá quyền truy cập về sau.
+    \item \textbf{Thu gom tiến trình con mồ côi:} Bật cờ PR\_SET\_CHILD\_SUBREAPER để tiến trình chính tự
+          nhận nuôi và thu dọn các tiến trình cháu bị mồ côi khi chạy tác vụ phụ trợ. Riêng chế độ menu tương
+          tác tắt cờ này để không ảnh hưởng tới các container chạy nền đã tách phiên đầu cuối.
+    \item \textbf{Kiểm tra quyền root sớm:} Xác định mười lệnh bắt buộc cần quyền quản trị máy chủ gồm run,
+          start, restart, stop, rm, shell, enter, exec, cp và build do phải thao tác cgroup, cầu mạng và gắn
+          kết hệ thống tệp. Nếu người dùng chưa chạy với quyền root, chương trình báo thiếu quyền và in lại
+          đúng câu lệnh kèm sudo thay vì để lỗi phát sinh sâu trong nhân; các lệnh chỉ đọc như ps, images hay
+          -{}-help vẫn hoạt động bình thường.
+    \item \textbf{Gợi ý sửa lỗi gõ nhầm:} So sánh tên lệnh người dùng nhập với danh sách lệnh hợp lệ bằng
+          khoảng cách Damerau-Levenshtein để đưa ra gợi ý gần nhất, ví dụ gõ sotp sẽ gợi ý stop.
 \end{enumerate}
 
 Bảng~\ref{tab:cli_groups} tổng hợp bốn nhóm lệnh chính trên giao diện dòng lệnh.
@@ -139,29 +128,23 @@ Bảng~\ref{tab:cli_groups} tổng hợp bốn nhóm lệnh chính trên giao di
         \toprule
         \textbf{Nhóm chức năng} & \textbf{Các lệnh đại diện} & \textbf{Chức năng chính}\\
         \midrule
-        Khởi đầu và trợ giúp & \texttt{menu}, \texttt{setup}, \texttt{wizard}, \texttt{help} & Mở giao diện tương tác, cài đặt ban đầu và tra cứu cú pháp\\
-        Quản lý container & \texttt{run}, \texttt{ps}, \texttt{stats}, \texttt{logs}, \texttt{exec}, \texttt{shell}, \texttt{cp}, \texttt{start}, \texttt{stop}, \texttt{rm}, \texttt{gc} & Khởi chạy, giám sát, thao tác bên trong, sao chép tệp và dọn rác\\
-        Quản lý image & \texttt{pull}, \texttt{images}, \texttt{rmi}, \texttt{build} & Tải từ kho OCI hoặc URL, liệt kê, xoá và dựng từ \texttt{Dockerfile}\\
-        Đóng gói và kiểm tra & \texttt{ship}, \texttt{check}, \texttt{docker run} & Đóng gói chuyển CPU, kiểm tra 11 điều kiện máy và dịch lệnh Docker\\
+        Khởi đầu và trợ giúp & menu, setup, wizard, help & Mở giao diện tương tác, cài đặt ban đầu và tra cứu cú pháp\\
+        Quản lý container & run, ps, stats, logs, exec, shell, cp, start, stop, rm, gc & Khởi chạy, giám sát, thao tác bên trong, sao chép tệp và dọn rác\\
+        Quản lý image & pull, images, rmi, build & Tải từ kho OCI hoặc URL, liệt kê, xoá và dựng từ Dockerfile\\
+        Đóng gói và kiểm tra & ship, check, docker run & Đóng gói chuyển CPU, kiểm tra 11 điều kiện máy và dịch lệnh Docker\\
         \bottomrule
     \end{tabularx}
 \end{table}
 
 \subsection{Menu toàn màn hình và cài gói trực tiếp}
 
-Khi chạy không tham số hoặc gọi lệnh \texttt{menu}, chương trình mở giao diện toàn màn hình bằng
-\texttt{termios} và mã điều khiển ANSI (không dùng \texttt{ncurses}), tự thoát với mã lỗi 1 nếu không có thiết
-bị đầu cuối tương tác (TTY), thiết lập đầu ra theo dòng (\emph{line-buffered}) và luôn in lại câu lệnh dòng
-tương ứng sau mỗi thao tác để người dùng dễ sao chép hoặc tự động hoá. Lệnh \texttt{setup} gộp ba bước kiểm tra
-máy, ghi cấu hình mặc định và gợi ý tải image đầu tiên từ danh mục 16 ứng dụng (\texttt{apps.json}). Giao diện
+Khi chạy không tham số hoặc gọi lệnh menu, chương trình mở giao diện toàn màn hình bằng
+termios và mã điều khiển ANSI, không dùng ncurses, tự thoát với mã lỗi 1 nếu không có thiết
+bị đầu cuối tương tác (TTY), thiết lập đầu ra theo dòng (line-buffered) và luôn in lại câu lệnh dòng
+tương ứng sau mỗi thao tác để người dùng dễ sao chép hoặc tự động hoá. Lệnh setup gộp ba bước kiểm tra
+máy, ghi cấu hình mặc định và gợi ý tải image đầu tiên từ danh mục 16 ứng dụng (apps.json). Giao diện
 chính, biểu mẫu tạo mới và danh mục ứng dụng được minh hoạ ở Hình~\ref{fig:menu_main}, Hình~\ref{fig:menu_create}
 và Hình~\ref{fig:menu_catalog}, cùng bảng phím tắt ở Bảng~\ref{tab:menu_keys}.
-
-\begin{note}[Ghi chú minh hoạ giao diện]
-Các ảnh chụp tại Hình~\ref{fig:menu_main}--\ref{fig:cli_check} minh hoạ bố cục hiển thị của giao diện đầu cuối;
-trên bản hoàn chỉnh hiện tại, menu chính đã lược bỏ mục \texttt{Quick Run} để tinh gọn luồng chọn và bổ sung
-mục \texttt{Install packages (apk / apt)} bên trong trình đơn thao tác (\texttt{Actions}) của từng container.
-\end{note}
 
 \begin{figure}[htbp]
     \centering
@@ -193,38 +176,44 @@ mục \texttt{Install packages (apk / apt)} bên trong trình đơn thao tác (\
         \toprule
         \textbf{Phím tương tác} & \textbf{Tác dụng điều khiển}\\
         \midrule
-        Mũi tên lên, xuống hay \texttt{j}, \texttt{k} & Di chuyển vệt chọn giữa các mục, container hoặc trường cấu hình\\
-        Mũi tên trái, phải & Đổi nhanh giá trị trường (RAM, CPU, mạng) hay lọc nhóm trong danh mục\\
-        \texttt{Enter} hoặc phím số \texttt{1}--\texttt{0} & Chọn mục menu, sửa giá trị trường hoặc thực thi thao tác trên container\\
-        Phím \texttt{s} & Mở ngay shell bên trong container đang chọn (tự bật nếu đang dừng)\\
-        Phím \texttt{Esc} hoặc \texttt{q} & Quay lại màn hình trước đó hoặc thoát hoàn toàn khỏi menu\\
+        Mũi tên lên, xuống hay j, k & Di chuyển vệt chọn giữa các mục, container hoặc trường cấu hình\\
+        Mũi tên trái, phải & Đổi nhanh giá trị trường như RAM, CPU, mạng hay lọc nhóm trong danh mục\\
+        Enter hoặc phím số 1-0 & Chọn mục menu, sửa giá trị trường hoặc thực thi thao tác trên container\\
+        Phím s & Mở ngay shell bên trong container đang chọn, tự bật nếu đang dừng\\
+        Phím Esc hoặc q & Quay lại màn hình trước đó hoặc thoát hoàn toàn khỏi menu\\
         \bottomrule
     \end{tabularx}
 \end{table}
 
-Bên trong trình đơn \texttt{Actions} của một container, mục \textbf{Install packages (apk / apt)} cho phép cài
-thêm phần mềm vào container mà không phải tự viết \texttt{Dockerfile}. Luồng xử lý trong \texttt{menu.c} gồm
-năm bước rõ ràng:
+Bên trong trình đơn Actions của một container, mục Install packages cho phép cài thêm phần mềm trực tiếp
+bằng apk hoặc apt mà không cần tự viết Dockerfile. Quá trình xử lý gồm năm bước:
 \begin{enumerate}[leftmargin=1.2cm]
-    \item \textbf{Kiểm tra tên gói:} Rà từng ký tự đầu vào, chỉ cho phép chữ cái, chữ số và các ký tự an toàn
-          (\texttt{.\_+-=:/} và khoảng trắng) nhằm chặn chèn lệnh.
-    \item \textbf{Dò trình quản lý gói:} Tìm \texttt{/sbin/apk} (Alpine) hoặc \texttt{/usr/bin/apt-get}
-          (Debian/Ubuntu) bên trong rootfs; các ảnh tối giản không có trình quản lý gói sẽ báo rõ thay vì bỏ qua
-          lỗi.
-    \item \textbf{Bảo đảm phân giải tên miền:} Nếu rootfs chưa có \texttt{/etc/resolv.conf}, chép tệp cấu hình
-          DNS từ máy chủ vào để tải gói qua mạng.
-    \item \textbf{Cài đặt trong \texttt{chroot}:} Ghép mảng tham số cố định (không qua shell) để chạy
-          \texttt{apk add --no-cache} hoặc \texttt{apt-get update} kèm \texttt{apt-get install -y}.
-    \item \textbf{Ghi nhận để tái tạo (\texttt{ui\_pkg\_record()}):} Ghi hai tệp vào thư mục trạng thái của
-          container gồm \texttt{packages} (dòng đầu là tên trình quản lý, các dòng sau là danh sách gói) và
-          \texttt{Dockerfile} (dạng \texttt{FROM <image>} kèm dòng \texttt{RUN} tương ứng). Hai tệp này được
-          khối \texttt{ship} dùng lại để tự cài đúng gói \emph{native} khi chuyển container sang CPU khác.
+    \item \textbf{Kiểm tra tên gói đầu vào:} Chương trình duyệt từng ký tự trong danh sách gói do người dùng
+          nhập và chỉ chấp nhận chữ cái, chữ số, khoảng trắng cùng các ký tự hợp lệ gồm dấu chấm, gạch dưới,
+          dấu cộng, gạch nối, dấu bằng, dấu hai chấm và gạch chéo. Mọi ký tự đặc biệt khác đều bị từ chối
+          nhằm ngăn chặn rủi ro chèn lệnh độc hại.
+    \item \textbf{Xác định trình quản lý gói trong rootfs:} Hệ thống kiểm tra sự tồn tại của /sbin/apk đối
+          với image nền Alpine hoặc /usr/bin/apt-get đối với image nền Debian và Ubuntu. Nếu image quá tối
+          giản và không có sẵn trình quản lý gói nào, chương trình dừng lại và thông báo rõ nguyên nhân cho
+          người dùng.
+    \item \textbf{Chuẩn bị cấu hình phân giải tên miền:} Trường hợp rootfs chưa có tệp /etc/resolv.conf,
+          chương trình sao chép tệp cấu hình DNS từ máy chủ vào bên trong để trình quản lý gói có thể phân
+          giải địa chỉ máy chủ kho phần mềm khi tải gói qua mạng.
+    \item \textbf{Thực thi cài đặt bên trong chroot:} Các đối số được ghép thành mảng tham số cố định và gọi
+          trực tiếp không qua shell, tránh lỗi xử lý chuỗi. Tuỳ loại image, chương trình chạy lệnh apk add
+          -{}-no-cache để không giữ tệp đệm thừa, hoặc chạy tuần tự apt-get update và apt-get install -y để
+          cập nhật chỉ mục và cài đặt tự động.
+    \item \textbf{Lưu danh sách gói để tái tạo khi chuyển máy:} Sau khi cài đặt thành công, hệ thống ghi hai
+          tệp vào thư mục trạng thái của container: tệp packages lưu tên trình quản lý gói ở dòng đầu cùng
+          danh sách gói ở các dòng tiếp theo, và tệp Dockerfile chứa dòng FROM chỉ định image nền kèm lệnh
+          RUN cài đặt tương ứng. Hai tệp này giúp chức năng chuyển máy có thể tự động cài lại đúng phiên bản
+          gói tương thích khi đưa container sang thiết bị dùng kiến trúc CPU khác.
 \end{enumerate}
 
 \subsection{Hỏi đáp từng bước}
 
-Lệnh \texttt{wizard} dẫn dắt người dùng mới qua bảy bước hỏi đáp nối tiếp như Hình~\ref{fig:wizard_flow}. Ở
-mỗi bước, chỉ cần nhấn \texttt{Enter} để giữ giá trị mặc định an toàn cho TV Box hoặc nhấn \texttt{Ctrl-C} để
+Lệnh wizard dẫn dắt người dùng mới qua bảy bước hỏi đáp nối tiếp như Hình~\ref{fig:wizard_flow}. Ở
+mỗi bước, chỉ cần nhấn Enter để giữ giá trị mặc định an toàn cho TV Box hoặc nhấn Ctrl-C để
 huỷ giữa chừng; cuối luồng, chương trình chạy ngay và in ra câu lệnh đầy đủ tương ứng.
 
 \begin{figure}[htbp]
@@ -252,11 +241,11 @@ huỷ giữa chừng; cuối luồng, chương trình chạy ngay và in ra câu
 
 \subsection{Kiểm tra máy}
 
-Lệnh \texttt{check} thực hiện 11 phép kiểm tra không xâm lấn về kiến trúc CPU, phiên bản nhân tối thiểu 5.0,
-cgroup v2, user namespace, overlayfs, xattr, quyền root, \texttt{iptables}, \texttt{curl}, RAM từ
+Lệnh check thực hiện 11 phép kiểm tra không xâm lấn về kiến trúc CPU, phiên bản nhân tối thiểu 5.0,
+cgroup v2, user namespace, overlayfs, xattr, quyền root, iptables, curl, RAM từ
 \SI{256}{\mega\byte} và đĩa trống từ \SI{200}{\mega\byte}, đồng thời in kèm dòng lệnh khắc phục cho từng mục
-thiếu như Hình~\ref{fig:cli_check}. Trong menu \texttt{Doctor $\to$ Run all checks}, toàn bộ kết quả được gộp
-hiển thị trong một màn hình chờ duy nhất một lần nhấn \texttt{Enter}.
+thiếu như Hình~\ref{fig:cli_check}. Trong menu Doctor $\to$ Run all checks, toàn bộ kết quả được gộp
+hiển thị trong một màn hình chờ duy nhất một lần nhấn Enter.
 
 \begin{figure}[htbp]
     \centering
@@ -267,11 +256,11 @@ hiển thị trong một màn hình chờ duy nhất một lần nhấn \texttt{
 
 \subsection{Tương thích Docker và hỗ trợ đa nền tảng}
 
-Khối tương thích Docker trong \texttt{docker.c} dịch trực tiếp cú pháp \texttt{docker run} sang cấu trúc cấu
-hình chung như minh hoạ ở phần giữa Hình~\ref{fig:cli_check}, hỗ trợ xem trước bằng \texttt{--dry-run} và từ
+Khối tương thích Docker trong docker.c dịch trực tiếp cú pháp docker run sang cấu trúc cấu
+hình chung như minh hoạ ở phần giữa Hình~\ref{fig:cli_check}, hỗ trợ xem trước bằng -dry-run và từ
 chối rõ mọi cờ chưa hỗ trợ thay vì bỏ qua im lặng. Hình~\ref{fig:multiplatform} minh hoạ ba hướng triển khai
 trên Linux nhúng/máy chủ, Windows WSL2 và macOS Apple Silicon thông qua máy ảo Lima \cite{lima} (chạy gốc
-\texttt{aarch64}, tắt sẵn \texttt{containerd}/\texttt{nerdctl}).
+aarch64, tắt sẵn containerd/nerdctl).
 
 \begin{figure}[htbp]
     \centering
@@ -299,43 +288,32 @@ trên Linux nhúng/máy chủ, Windows WSL2 và macOS Apple Silicon thông qua m
 
 \section{Tầng điều phối}
 
-Tầng điều phối nhận cấu trúc cấu hình thống nhất từ tầng giao diện để điều khiển bốn quy trình nghiệp vụ nhiều
-bước: chạy lõi container, quản lý vòng đời không daemon, tương tác sống với container đang chạy và đóng gói
-chuyển máy đa kiến trúc CPU.
+Tầng điều phối nhận cấu hình thống nhất từ tầng giao diện để xử lý bốn quy trình chính: khởi chạy lõi
+container, quản lý vòng đời không dịch vụ nền, thao tác với container đang chạy và đóng gói chuyển máy đa
+kiến trúc CPU.
 
 \subsection{Chạy lõi chương trình}
 \label{sec:runflow}
 
-Lõi chương trình trong \texttt{run.c} biến một thư mục hệ thống tệp gốc hoặc một image thành container hoạt
-động ổn định theo đúng ba chặng tuần tự: chuẩn bị phía cha (Chặng~1), đồng bộ cha--con qua nhân (Chặng~2) và
-thiết lập cô lập bên trong tiến trình con (Chặng~3).
+Quá trình khởi chạy một container diễn ra qua ba chặng tuần tự: chuẩn bị ở tiến trình cha, đồng bộ cha-con
+và thiết lập cô lập bên trong tiến trình con.
 
-\textbf{Chặng 1 — Chuẩn bị ở tiến trình cha trước khi gọi \texttt{clone()}:} Thực hiện năm bước kiểm tra sớm
-nhằm chặn lỗi trước khi chạm tới tài nguyên nhân:
-\begin{enumerate}[leftmargin=1.2cm]
-    \item \textbf{Xác định thư mục gốc và lệnh chạy:} Chuẩn hoá tên image sang thư mục trong kho lưu trữ, đồng
-          thời nạp lệnh mặc định (\texttt{CMD}/\texttt{ENTRYPOINT}) cùng biến môi trường nếu người dùng không
-          truyền lệnh riêng.
-    \item \textbf{Kiểm tra quyền đi qua thư mục \texttt{o+x} (\texttt{rootfs\_reachable()}):} Vì tiến trình con
-          trong user namespace ánh xạ UID 0 thành UID 65534 (\texttt{nobody}, thuộc nhóm \emph{others} trên máy
-          chủ), chỉ cần một thư mục cha trên đường dẫn tới rootfs thiếu bit \texttt{o+x} là nhân sẽ trả
-          \texttt{EACCES}. Hàm \texttt{rootfs\_reachable()} duyệt toàn bộ đường dẫn trước \texttt{clone()}; nếu
-          phát hiện thư mục bị chặn, công cụ chỉ rõ tên thư mục và in sẵn lệnh \texttt{sudo chmod o+x <thư mục>}.
-    \item \textbf{Tạo điểm gắn kết và vùng làm việc \texttt{/app} (\texttt{namespace\_prepare\_filesystem()}):}
-          Tiến trình cha tạo sẵn \texttt{/proc}, \texttt{/dev}, tệp \texttt{/etc/hosts} (khi dùng mạng cầu nối),
-          mọi điểm đích gắn thư mục/tệp/thiết bị từ máy chủ (đồng thời xác minh nhiều thiết bị gắn vào phải
-          cùng một GID duy nhất). Nếu không bật \texttt{--read-only}, phía cha tạo sẵn thư mục làm việc
-          \texttt{/app} (quyền \texttt{0755}, chủ sở hữu \texttt{65534:65534} theo cơ chế \emph{best-effort})
-          để ứng dụng bên trong có nơi ghi dữ liệu ngay. Khi bật \texttt{--read-only}, \texttt{/app} không được
-          tạo và hệ thống ghi chú rõ bốn phân vùng \texttt{tmpfs} ghi được (\texttt{/tmp}, \texttt{/run},
-          \texttt{/var/log}, \texttt{/dev/shm}).
-    \item \textbf{Kiểm tra khớp kiến trúc CPU (\texttt{rootfs\_elf\_arch()}):} Mở một tiến trình con tạm gọi
-          \texttt{chroot} vào rootfs để phân giải đúng liên kết tượng trưng tuyệt đối (như \texttt{/bin/sh} trỏ
-          tới \texttt{/bin/busybox}) thay vì đọc nhầm tệp máy chủ, rồi đọc đầu tệp ELF và từ chối ngay nếu lệch
-          kiến trúc CPU.
-    \item \textbf{Khởi tạo cgroup v2 và mốc dung lượng đĩa:} Tạo thư mục nhóm tài nguyên trong
-          \texttt{/sys/fs/cgroup}, ghi sẵn hạn mức đã chọn và đo tổng dung lượng rootfs ban đầu nếu bật giới
-          hạn đĩa.
+\textbf{Chặng 1 - Chuẩn bị ở tiến trình cha:} Trước khi tạo tiến trình con, tiến trình cha hoàn tất năm
+bước kiểm tra sớm:
+\begin{enumerate}[leftmargin=1.2cm, nosep]
+    \item \textbf{Xác định thư mục gốc và lệnh chạy:} Ánh xạ tên image sang thư mục trong kho lưu trữ, đồng
+          thời nạp lệnh mặc định và biến môi trường nếu người dùng không chỉ định riêng.
+    \item \textbf{Kiểm tra quyền đi qua thư mục:} Do UID 0 bên trong container ánh xạ ra UID 65534 thuộc
+          lớp người khác trên máy chủ, chương trình duyệt toàn bộ đường dẫn tới rootfs để bảo đảm mọi thư
+          mục cha đều có quyền o+x; nếu thiếu, công cụ báo đúng tên thư mục và in sẵn lệnh sudo chmod o+x.
+    \item \textbf{Tạo điểm gắn và vùng làm việc /app:} Tạo sẵn /proc, /dev, tệp /etc/hosts nếu dùng mạng cầu
+          nối và các điểm đích gắn tệp hoặc thiết bị từ máy chủ. Khi không bật chỉ đọc, chương trình tạo sẵn
+          thư mục /app quyền 0755 thuộc 65534:65534 để ứng dụng ghi dữ liệu ngay; khi bật chỉ đọc, chỉ bốn
+          vùng tmpfs gồm /tmp, /run, /var/log và /dev/shm được phép ghi.
+    \item \textbf{Kiểm tra kiến trúc CPU:} Phân giải liên kết tượng trưng ngay trong gốc rootfs để đọc tiêu
+          đề tệp ELF thực thi đích, từ chối sớm nếu lệch kiến trúc CPU.
+    \item \textbf{Khởi tạo cgroup v2 và mốc dung lượng đĩa:} Tạo nhóm tài nguyên mới dưới /sys/fs/cgroup,
+          ghi các hạn mức RAM, CPU, số tiến trình và ghi nhận dung lượng rootfs ban đầu nếu bật giới hạn đĩa.
 \end{enumerate}
 
 \begin{figure}[htbp]
@@ -361,72 +339,48 @@ nhằm chặn lỗi trước khi chạm tới tài nguyên nhân:
         \node[draw=black, thick, fill=white, align=left, text width=6.4cm, anchor=north west, font=\footnotesize] at (-0.4,-7.95)
             {8. Chạy trực tiếp: chờ con thoát rồi dọn,\\chạy nền: lưu trạng thái, tách nền rồi thoát};
     \end{tikzpicture}
-    \caption{Phối hợp tiến trình cha--con khi tạo container}
+    \caption{Phối hợp tiến trình cha-con khi tạo container}
     \label{fig:parent_seq}
 \end{figure}
 
-\textbf{Chặng 2 — Đồng bộ cha--con và phân nhánh vận hành:} Diễn ra theo biểu đồ trình tự Hình~\ref{fig:parent_seq},
-trong đó hai đường ống \texttt{ready} và \texttt{go} khoá nhịp chính xác giữa hai tiến trình trước khi tiến
-trình cha rẽ nhánh theo chế độ chạy:
-
-\begin{lesson}[Tại sao cần hai đường ống \texttt{ready} và \texttt{go}?]
-Đây là ứng dụng trực tiếp của \emph{ordinary pipe} và đọc chặn (\emph{blocking read}) ở Chương~1: một ống chỉ
-truyền một chiều nên cần hai ống để bắt tay hai chiều giữa cha và con mà không tốn vòng lặp chờ. Khi con ghi
-\texttt{"r"} rồi ngủ trên \texttt{read(go)}, CPU được trả cho bộ lập lịch; cha ghi xong
-\texttt{setgroups=deny}, \texttt{uid\_map}/\texttt{gid\_map}, \texttt{cgroup.procs} và dựng mạng rồi mới gửi
-byte mở khoá, loại bỏ hoàn toàn tranh chấp thời điểm (\emph{race condition}).
-\end{lesson}
-
-\begin{itemize}[leftmargin=1.2cm]
-    \item \textbf{Nhánh chạy trực tiếp (mặc định):} Tiến trình cha giữ cửa sổ dòng lệnh chờ con kết thúc. Bộ xử
-          lý tín hiệu \texttt{SIGINT} (\texttt{Ctrl-C}) và \texttt{SIGTERM} tuân thủ nghiêm ngặt quy tắc
-          \emph{async-signal-safe} (chỉ đặt cờ rồi gửi \texttt{SIGKILL} cho con, không cấp phát bộ nhớ hay đóng
-          mở tệp). Cha dùng \texttt{pidfd\_open()} kết hợp \texttt{epoll} (hoặc dự phòng \texttt{waitpid} với
-          \texttt{alarm}) để đồng thời đợi con thoát, kiểm tra dung lượng đĩa mỗi \SI{1}{\second} và sức khoẻ
-          mỗi \SI{5}{\second}; khi con dừng, cha tự thu dọn cgroup và mạng rồi thoát về \SI{0}{\mega\byte} RAM.
-    \item \textbf{Nhánh chạy nền (\texttt{--detach}):} Tiến trình cha ghi toàn bộ hồ sơ trạng thái lên đĩa (để
-          \texttt{ps}, \texttt{logs}, \texttt{stop} đọc lại về sau), in định danh container rồi thoát ngay.
-          Hệ thống chỉ tách một tiến trình con ghi nhật ký JSON xoay vòng (nếu không tắt log) và chỉ tạo tiến
-          trình phụ ngắn hạn cho đúng các tuỳ chọn được bật (giám sát đĩa, sức khoẻ, thu hồi mạng hoặc tự khởi
-          chạy lại).
+\textbf{Chặng 2 - Đồng bộ cha-con và phân nhánh vận hành:} Như trình bày ở Hình~\ref{fig:parent_seq}, cha
+mở hai đường ống một chiều ready và go rồi gọi clone với các cờ tách namespace. Tiến trình con báo sẵn sàng
+qua ready rồi chờ trên go để tránh tranh chấp thời điểm; cha hoàn tất ánh xạ UID/GID, gắn PID con vào
+cgroup.procs và dựng mạng cầu nối rồi mới gửi tín hiệu mở khoá kèm tham số mạng qua go. Sau bước này, cha
+rẽ nhánh theo hai chế độ:
+\begin{itemize}[leftmargin=1.2cm, nosep]
+    \item \textbf{Chạy trực tiếp:} Cha dùng pidfd\_open kết hợp epoll để chờ con kết thúc, đồng thời kiểm
+          tra đĩa mỗi \SI{1}{\second} và sức khoẻ mỗi \SI{5}{\second}. Bộ xử lý tín hiệu SIGINT và SIGTERM
+          chỉ thực hiện thao tác an toàn là đặt cờ và chuyển tiếp tín hiệu dừng. Khi con thoát, cha thu dọn
+          cgroup, mạng rồi thoát về \SI{0}{\mega\byte} RAM.
+    \item \textbf{Chạy nền:} Cha ghi hồ sơ trạng thái lên đĩa, in định danh container rồi thoát ngay. Chương
+          trình chỉ tạo tiến trình con ghi nhật ký JSON xoay vòng hoặc tiến trình giám sát ngắn hạn khi người
+          dùng bật tuỳ chọn tương ứng.
 \end{itemize}
 
-\textbf{Chặng 3 — Thiết lập cô lập không thể đảo ngược trong tiến trình con:} Ngay khi nhận byte mở khoá và
-tham số mạng qua ống \texttt{go}, hàm \texttt{child\_fn()} trong \texttt{ns.c} hoàn tất cấu hình mạng
-(\texttt{ioctl}, bật \texttt{lo}), nạp biến môi trường khi thư mục trạng thái máy chủ còn thấy được và gọi
-\texttt{setsid()} khi chạy nền để tách hẳn khỏi phiên đầu cuối (nhờ đó đóng cửa sổ SSH hay thoát menu không
-gửi \texttt{SIGHUP} làm chết container). Tiếp theo, hàm \texttt{namespace\_child\_setup()} trong
-\texttt{namespace\_setup.c} thực thi đúng thứ tự bắt buộc sau:
-\begin{enumerate}[leftmargin=1.2cm]
-    \item \textbf{Định danh 0 và cô lập gắn kết ban đầu:} Gọi \texttt{setgid(0)} và \texttt{setuid(0)} (mang
-          quyền root nội bộ nhưng ngoài máy chủ vẫn là UID 65534), đặt tên máy UTS, chuyển toàn bộ cây gắn kết
-          sang \texttt{MS\_REC|MS\_PRIVATE} để cắt lan truyền ra máy chủ \cite{sharedsubtree}, chuẩn bị vùng
-          phủ \texttt{ro\_setup()} nếu bật \texttt{--read-only} và gắn \texttt{tmpfs} cho \texttt{/dev} với sáu
-          nút thiết bị an toàn (\texttt{null}, \texttt{zero}, \texttt{random}, \texttt{urandom}, \texttt{tty},
-          \texttt{console}) cùng liên kết \texttt{fd}, \texttt{stdin}, \texttt{stdout}, \texttt{stderr}.
-    \item \textbf{Gắn dữ liệu máy chủ và đổi thư mục gốc:} Sao chép hồ sơ Seccomp JSON (nếu dùng) vào
-          \texttt{/dev/.mc-seccomp.json}, chuẩn bị \texttt{/dev/.mc-hosts} và bind mount mọi thư mục, tệp đơn
-          lẻ, thiết bị từ máy chủ trước khi gọi \texttt{chroot} chuyển gốc vào rootfs và \texttt{chdir("/")}.
-          (Các thao tác gắn nguồn máy chủ buộc phải làm trước \texttt{chroot} vì sau bước này đường dẫn máy chủ
-          không còn truy cập được.)
-    \item \textbf{Hoàn thiện \texttt{/proc}, khoá chỉ đọc và giới hạn tiến trình:} Nạp DNS, gắn đè
-          \texttt{/etc/hosts}, gắn riêng \texttt{/proc} cho PID namespace mới (ẩn toàn bộ tiến trình máy chủ),
-          khoá chỉ đọc gốc (fallback \texttt{mount\_setattr} mã 442 nếu ext4 trong userns từ chối
-          \texttt{MS\_REMOUNT}) mà vẫn giữ bốn vùng \texttt{tmpfs} ghi được, rồi đặt thư mục làm việc và các
-          trần \texttt{rlimit} như \texttt{RLIMIT\_FSIZE}.
-    \item \textbf{Tước quyền đặc biệt, nạp Seccomp-BPF và thực thi ứng dụng:} Xoá mọi quyền capabilities thừa
-          (chỉ giữ 2 quyền mạng tối thiểu), gọi \texttt{prctl(PR\_SET\_NO\_NEW\_PRIVS, 1)}, nạp bộ lọc
-          Seccomp-BPF không thể gỡ rồi gọi \texttt{execvp} nạp ứng dụng đích ở PID~1. Nếu người dùng bật
-          \texttt{--init}, hàm \texttt{run\_init()} giữ PID~1 để chuyển tiếp tín hiệu dừng và thu gom tiến trình
-          con mồ côi, còn ứng dụng chính chạy ở tiến trình cháu.
+\textbf{Chặng 3 - Thiết lập cô lập trong tiến trình con:} Nhận lệnh chạy từ ống go, tiến trình con cấu hình
+mạng qua ioctl, bật giao diện lo, nạp biến môi trường và gọi setsid nếu chạy nền để tách khỏi phiên đầu cuối.
+Tiếp theo, các bước cô lập được thực thi theo đúng thứ tự:
+\begin{enumerate}[leftmargin=1.2cm, nosep]
+    \item \textbf{Định danh và tách lan truyền gắn kết:} Gọi setgid và setuid về 0 trong container, đặt tên
+          máy UTS, chuyển cây gắn kết sang MS\_PRIVATE để không lan ngược ra máy chủ \cite{sharedsubtree} và
+          gắn tmpfs cho /dev với sáu nút thiết bị cơ bản gồm null, zero, random, urandom, tty và console.
+    \item \textbf{Gắn dữ liệu máy chủ và đổi gốc:} Thực hiện bind mount các thư mục, tệp và thiết bị từ máy
+          chủ trước khi gọi chroot vào rootfs và chdir về gốc mới, vì sau chroot đường dẫn máy chủ không còn
+          nhìn thấy.
+    \item \textbf{Hoàn thiện /proc và chế độ chỉ đọc:} Cấu hình DNS, /etc/hosts, gắn /proc riêng cho PID
+          namespace mới để ẩn tiến trình máy chủ, khoá chỉ đọc thư mục gốc nếu được yêu cầu và áp các giới
+          hạn rlimit.
+    \item \textbf{Thu hẹp quyền và nạp ứng dụng:} Lược bỏ capabilities chỉ giữ 2 quyền mạng tối thiểu, bật
+          PR\_SET\_NO\_NEW\_PRIVS, nạp bộ lọc Seccomp-BPF rồi gọi execvp để chạy ứng dụng ở PID 1. Khi bật
+          -{}-init, bộ thu dọn gọn nhẹ giữ PID 1 để chuyển tiếp tín hiệu và thu gom tiến trình con mồ côi.
 \end{enumerate}
 
 \subsection{Quản lý vòng đời container}
 \label{sec:lifecycle}
 
-Thay vì chạy dịch vụ nền lưu trạng thái trong RAM, \texttt{state.c} lưu mỗi container thành một thư mục hồ sơ
-dưới \texttt{/run/minicontainer/<id>/} kết hợp đọc trực tiếp \texttt{cgroupfs}, vận hành theo luồng chuyển
-trạng thái ở Hình~\ref{fig:lifecycle}:
+Không cần dịch vụ nền lưu trạng thái trong RAM, mỗi container được quản lý qua một thư mục hồ sơ dưới
+/run/minicontainer/<id>/ kết hợp đọc trực tiếp cgroupfs như Hình~\ref{fig:lifecycle}.
 
 \begin{figure}[htbp]
     \centering
@@ -451,31 +405,25 @@ trạng thái ở Hình~\ref{fig:lifecycle}:
     \label{fig:lifecycle}
 \end{figure}
 
-\begin{itemize}[leftmargin=1.2cm]
-    \item \textbf{Lưu trữ hồ sơ và truy vấn thoát ngay:} Thư mục trạng thái chứa 17 tệp siêu dữ liệu gọn nhẹ
-          gồm PID, đường dẫn cgroup, lệnh gốc, biến môi trường, địa chỉ IP, tên ảnh nền \texttt{image-ref},
-          danh sách gói \texttt{packages}, \texttt{Dockerfile} và nhật ký JSON xoay vòng tối đa 2 tệp $\times$
-          \SI{1}{\mega\byte}. Các lệnh \texttt{ps}, \texttt{stats}, \texttt{inspect} và \texttt{logs} đọc thẳng
-          hồ sơ này cùng \texttt{cgroupfs} rồi thoát ngay.
-    \item \textbf{Nhận diện chính xác tiến trình sống (\texttt{pid\_running()}):} Không chỉ kiểm tra bằng
-          \texttt{kill(pid, 0)} (vốn vẫn trả thành công đối với tiến trình xác sống chưa được thu gom), hệ thống
-          đọc trực tiếp ký tự trạng thái trong \texttt{/proc/<pid>/stat} và loại trừ trạng thái \texttt{Z}
-          (zombie).
-    \item \textbf{Khởi động lại và dừng an toàn:} Lệnh \texttt{start} nạp lại cấu hình cũ, giữ nguyên định danh
-          và tự mở shell nếu có TTY (vẫn giữ container sống sau khi thoát shell). Lệnh \texttt{stop} tắt tiến
-          trình tự khởi động lại trước, gửi \texttt{SIGTERM}, hết thời gian chờ thì ghi \texttt{1} vào
-          \texttt{cgroup.kill} để dừng đồng bộ cả cây con cháu rồi gỡ cgroup, cặp \texttt{veth} và luật NAT.
-    \item \textbf{Xoá sạch không để container ma (\texttt{state\_unlink\_all()}):} Cả hai lệnh \texttt{rm} và
-          \texttt{gc} dùng chung hàm \texttt{state\_unlink\_all()} để xoá đồng bộ toàn bộ 17 tệp trạng thái (kể
-          cả \texttt{image-ref}, \texttt{packages}, \texttt{Dockerfile}) kèm rootfs riêng của gói \texttt{ship}
-          mà không chạm kho image chung. Riêng \texttt{gc} bỏ qua thư mục cgroup mới tạo dưới \SI{60}{\second}
-          để tránh xoá nhầm container đang trong pha khởi tạo.
+\begin{itemize}[leftmargin=1.2cm, nosep]
+    \item \textbf{Hồ sơ trạng thái và truy vấn:} Thư mục trạng thái lưu 17 tệp siêu dữ liệu gồm PID, cgroup,
+          lệnh gốc, biến môi trường, địa chỉ IP, image-ref, packages, Dockerfile và nhật ký JSON xoay vòng
+          tối đa 2 tệp $\times$ \SI{1}{\mega\byte}. Các lệnh ps, stats, inspect và logs đọc thẳng từ đĩa rồi
+          thoát ngay.
+    \item \textbf{Kiểm tra tiến trình sống:} Bên cạnh PID, công cụ đọc ký tự trạng thái trong
+          /proc/<pid>/stat và loại trừ trạng thái zombie Z để không nhận nhầm tiến trình đã thoát.
+    \item \textbf{Khởi động lại và dừng:} Lệnh start nạp lại cấu hình cũ và giữ nguyên định danh. Lệnh stop
+          dừng tiến trình tự khởi động lại trước, gửi SIGTERM và dùng cgroup.kill nếu quá thời gian chờ, sau
+          đó gỡ cgroup, veth và luật NAT.
+    \item \textbf{Xoá sạch dữ liệu:} Hai lệnh rm và gc cùng xoá toàn bộ 17 tệp trạng thái kể cả image-ref,
+          packages và Dockerfile cùng rootfs riêng của gói ship nhưng không chạm kho image chung. Riêng gc bỏ
+          qua thư mục cgroup mới tạo dưới \SI{60}{\second} để tránh xoá nhầm container đang khởi tạo.
 \end{itemize}
 
 \subsection{Thực thi lệnh và sao chép tệp trong container}
 
-Khối \texttt{exec.c} cho phép tương tác trực tiếp với container đang chạy mà không cần chạy dịch vụ SSH bên
-trong, tách thành hai luồng như Hình~\ref{fig:exec_cp}:
+Chức năng tương tác trực tiếp với container đang chạy không cần dịch vụ SSH bên trong và tách thành hai
+luồng như Hình~\ref{fig:exec_cp}.
 
 \begin{figure}[htbp]
     \centering
@@ -504,28 +452,23 @@ trong, tách thành hai luồng như Hình~\ref{fig:exec_cp}:
     \label{fig:exec_cp}
 \end{figure}
 
-\begin{itemize}[leftmargin=1.2cm]
-    \item \textbf{Gia nhập qua \texttt{exec}, \texttt{shell} và \texttt{enter}:} Xác thực PID khớp cgroup, kế
-          thừa biến môi trường từ \texttt{/proc/<pid>/environ}, gọi \texttt{setns()} từ user namespace trước rồi
-          \texttt{fork()} tiến trình con vào PID namespace để gọi \texttt{chroot}, gắn lại \texttt{/proc}, nạp
-          lại đúng mức capabilities và Seccomp-BPF đã lưu rồi gọi \texttt{execvp}, trong khi cha gắn PID mới vào
-          cùng cgroup. Riêng \texttt{shell} và \texttt{enter} tự kiểm tra quyền ghi của \texttt{/app} và tự
-          chuyển thư mục làm việc sang \texttt{/app} (hoặc gợi ý \texttt{/tmp} khi bật \texttt{--read-only}).
-    \item \textbf{Sao chép tệp hai chiều qua \texttt{cp}:} Tách một tiến trình con gọi \texttt{setns()} và
-          \texttt{chroot} vào gốc container rồi truyền luồng byte qua đường ống về máy chủ, bảo đảm mọi liên kết
-          tượng trưng chỉ phân giải bên trong container và không thể vượt ra tệp máy chủ.
+\begin{itemize}[leftmargin=1.2cm, nosep]
+    \item \textbf{Gia nhập qua exec, shell và enter:} Xác thực PID khớp cgroup, kế thừa biến môi trường từ
+          /proc/<pid>/environ, gọi setns từ user namespace rồi fork vào PID namespace để chroot, gắn lại
+          /proc, áp lại capabilities cùng Seccomp-BPF đã lưu và gọi execvp. Riêng shell và enter tự chuyển
+          thư mục làm việc sang /app nếu có quyền ghi, hoặc gợi ý /tmp khi bật chỉ đọc.
+    \item \textbf{Sao chép hai chiều qua cp:} Tách tiến trình con gọi setns và chroot vào gốc container rồi
+          truyền dữ liệu qua đường ống về máy chủ, bảo đảm liên kết tượng trưng chỉ phân giải bên trong
+          container và không vượt ra hệ thống tệp máy chủ.
 \end{itemize}
 
 \subsection{Đóng gói chuyển máy đa kiến trúc CPU}
 \label{sec:ship}
 
-Khối \texttt{ship.c} và \texttt{shipwheel.c} cho phép đóng gói container trên một máy (ví dụ laptop
-\texttt{x86\_64}) và mang sang chạy nguyên bản trên máy khác kiến trúc (ví dụ TV Box \texttt{aarch64}) mà
-không cần giả lập CPU bằng QEMU. Hệ thống hỗ trợ hai hình thức: gói di động (\texttt{--portable}) chỉ mang tên
-ảnh nền kèm phần tệp thay đổi để tiết kiệm băng thông, hoặc gói đa biến thể \texttt{.tar.gz} chứa sẵn từng
-rootfs hoàn chỉnh cho mỗi CPU đích kèm \texttt{manifest.json}, mã kiểm SHA-256, tên ảnh nền \texttt{image-ref},
-danh sách \texttt{packages}, \texttt{Dockerfile}, cấu hình chạy, \texttt{argv} và biến môi trường như
-Hình~\ref{fig:ship}.
+Chức năng ship cho phép đóng gói container trên một máy và chuyển sang chạy nguyên bản trên máy khác kiến
+trúc CPU mà không cần giả lập QEMU, như minh hoạ ở Hình~\ref{fig:ship}. Hệ thống hỗ trợ gói di động chỉ
+mang tên image nền cùng phần thay đổi, hoặc gói .tar.gz chứa sẵn rootfs hoàn chỉnh cho từng CPU đích kèm
+manifest.json, mã kiểm SHA-256, image-ref, packages, Dockerfile và cấu hình chạy.
 
 \begin{figure}[htbp]
     \centering
@@ -546,31 +489,23 @@ Hình~\ref{fig:ship}.
     \label{fig:ship}
 \end{figure}
 
-Quy trình đóng gói, chuyển máy và mở gói vận hành theo năm nguyên tắc kết hợp Bảng~\ref{tab:ship_rules}:
-\begin{enumerate}[leftmargin=1.2cm]
-    \item \textbf{Dựng nền sạch và chuyển tiếp từ kho trống qua \texttt{image-ref}:} Với biến thể cùng CPU máy
-          hiện tại, chương trình đóng nguyên cây rootfs đang có (làm việc hoàn toàn \emph{offline}, kể cả khi
-          container xuất phát từ một gói \texttt{ship} khác). Với biến thể khác CPU khi kho image cục bộ trống,
-          \texttt{ship.c} đọc \texttt{image-ref} rồi gọi lại chính tệp thực thi qua \texttt{/proc/self/exe pull}
-          để tải nền đúng kiến trúc một lần, các lần sau tái sử dụng bản đã lưu mà không cần mạng.
-    \item \textbf{Phân loại tệp theo phần đầu nhị phân ELF:} Đọc trực tiếp 4 byte mở đầu \texttt{\textbackslash{}x7fELF}
-          và mã kiến trúc máy trong tiêu đề ELF thay vì tin vào tên tệp để áp dụng năm quy tắc ở
-          Bảng~\ref{tab:ship_rules}, từ chối an toàn mọi tệp thực thi chỉ biên dịch cho một CPU duy nhất.
-    \item \textbf{Thay thế gói Python (\texttt{shipwheel.c}):} Quét \texttt{.dist-info/RECORD} tìm các tệp ELF
-          biên dịch sẵn để tách bỏ mã máy cũ mà vẫn giữ gói thuần Python và hậu tố \texttt{+cpu} (như PyTorch),
-          nhận diện chuẩn \texttt{musl} hay \texttt{glibc} của nền đích rồi dùng \texttt{pip} tải và giải nén
-          gói wheel đúng CPU đích.
-    \item \textbf{Lọc gói hệ thống và tái tạo gói native khi mở gói:} Khi đóng biến thể khác CPU, chương trình
-          duyệt đệ quy phụ thuộc bằng \texttt{apk info -q -R} để loại bỏ tệp nhị phân hệ thống ngoại lai, đồng
-          thời không ghi đè cơ sở dữ liệu gói của nền đích (\texttt{/lib/apk/db}, \texttt{/etc/apk/world},
-          \texttt{/var/lib/dpkg}). Khi máy nhận chạy \texttt{ship --unpack}, công cụ kiểm tra SHA-256, chọn biến
-          thể đúng CPU và đọc tệp \texttt{packages} để tự cài lại đúng phiên bản gói \emph{native} trên máy nhận.
-    \item \textbf{Ghi nguyên tử và an toàn khi thao tác trên menu:} Tệp nén luôn được ghi ra tệp tạm
-          \texttt{.part} rồi \texttt{rename()} nguyên tử. Trên giao diện menu \texttt{Ship}, CPU của máy hiện
-          tại được chọn sẵn với nhãn \texttt{<- this machine}; tên tệp chứa khoảng trắng hoặc dấu \texttt{+} bị
-          từ chối và hỏi lại; khi chạy dưới \texttt{sudo}, gói lưu vào thư mục \texttt{\textasciitilde/ship/}
-          của người dùng gốc thay vì \texttt{/root}; nhấn \texttt{Ctrl-C} chỉ huỷ bước đóng gói mà không thoát
-          menu. Các lệnh \texttt{ship}, \texttt{unpack}, \texttt{inspect} luôn chạy ở chế độ foreground.
+Quá trình đóng gói và mở gói tuân theo năm nguyên tắc kết hợp Bảng~\ref{tab:ship_rules}:
+\begin{enumerate}[leftmargin=1.2cm, nosep]
+    \item \textbf{Dựng nền sạch và chuyển tiếp ngoại tuyến:} Với biến thể cùng CPU máy hiện tại, công cụ đóng
+          nguyên rootfs đang có mà không cần mạng. Với CPU khác khi kho image cục bộ trống, công cụ đọc
+          image-ref để tự tải nền đúng kiến trúc một lần rồi tái sử dụng cho các lần sau.
+    \item \textbf{Phân loại theo tiêu đề ELF:} Đọc trực tiếp phần đầu tệp nhị phân để áp dụng quy tắc lọc
+          theo kiến trúc CPU ở Bảng~\ref{tab:ship_rules} và từ chối an toàn các tệp thực thi đơn kiến trúc
+          không tương thích.
+    \item \textbf{Thay gói Python đúng CPU đích:} Quét siêu dữ liệu .dist-info/RECORD để loại bỏ mã máy cũ
+          trong khi giữ nguyên phần thuần Python, nhận diện libc musl hay glibc của nền đích rồi tải lại gói
+          wheel tương ứng.
+    \item \textbf{Lọc gói hệ thống và cài lại khi mở gói:} Loại bỏ đệ quy các tệp nhị phân ngoại lai bằng
+          apk info -q -R và không ghi đè cơ sở dữ liệu gói của nền đích. Khi máy nhận mở gói, công cụ kiểm
+          SHA-256, chọn biến thể đúng CPU và tự cài lại đúng danh sách gói trong packages.
+    \item \textbf{Ghi an toàn và thao tác thuận tiện trên menu:} Tệp nén luôn ghi ra tệp tạm rồi đổi tên
+          nguyên tử; menu chọn sẵn CPU hiện tại, kiểm tra tên tệp hợp lệ, lưu gói vào \textasciitilde/ship/
+          khi chạy dưới sudo và chỉ huỷ bước đóng gói khi nhấn Ctrl-C.
 \end{enumerate}
 
 \begin{table}[htbp]
@@ -584,8 +519,8 @@ Quy trình đóng gói, chuyển máy và mở gói vận hành theo năm nguyê
         \midrule
         Kịch bản, dữ liệu, mô hình, mã Python/JS, bytecode Java & Chép nguyên trạng sang biến thể đích\\
         Thư mục chứa bản biên dịch sẵn cho nhiều CPU & Lọc giữ lại đúng tệp ELF khớp CPU đích cho cả biến thể nguồn lẫn biến thể đích\\
-        Gói Python có mã biên dịch (\texttt{numpy}, \texttt{torch}, \texttt{onnx}) & Tách bỏ mã máy cũ, tải lại đúng phiên bản từ wheel chính thức cho CPU/libc đích\\
-        Gói hệ thống cài qua \texttt{apk}/\texttt{apt} trong \texttt{packages} & Lọc đệ quy bỏ ELF cũ (\texttt{apk info -q -R}), giữ sạch DB gói đích và tự cài lại gói native khi \texttt{unpack}\\
+        Gói Python có mã biên dịch như numpy, torch, onnx & Tách bỏ mã máy cũ, tải lại đúng phiên bản từ wheel chính thức cho CPU/libc đích\\
+        Gói hệ thống cài qua apk/apt trong packages & Lọc đệ quy bỏ ELF cũ bằng apk info -q -R, giữ sạch DB gói đích và tự cài lại gói native khi unpack\\
         Tệp ELF biên dịch riêng cho một CPU duy nhất & Từ chối đóng gói cho CPU còn lại và báo lỗi rõ ràng\\
         \bottomrule
     \end{tabularx}
@@ -599,10 +534,10 @@ Tầng cơ chế đóng gói năm nhóm tương tác trực tiếp với nhân L
 \subsection{Cô lập qua namespace}
 \label{sec:isolation}
 
-Khối cô lập khai thác sáu trên tám loại namespace của nhân Linux như Bảng~\ref{tab:namespaces}
+Hệ thống sử dụng sáu trên tám loại namespace của nhân Linux như Bảng~\ref{tab:namespaces}
 \cite{man_namespaces}. Năm loại gồm PID, Mount, UTS, IPC và User được tách mặc định ở mọi lần chạy; Network
-được tách khi bật chế độ cách ly hoặc cầu nối; hai loại \texttt{cgroup} và \texttt{time} chưa bật nên tiến
-trình vẫn thấy đường dẫn cgroup máy chủ và dùng chung đồng hồ hệ thống.
+được tách khi bật chế độ cách ly hoặc cầu nối; hai loại cgroup và time chưa bật nên tiến trình vẫn thấy
+đường dẫn cgroup máy chủ và dùng chung đồng hồ hệ thống.
 
 \begin{table}[htbp]
     \centering
@@ -613,42 +548,37 @@ trình vẫn thấy đường dẫn cgroup máy chủ và dùng chung đồng h�
         \toprule
         \textbf{Namespace và cờ tạo} & \textbf{Tài nguyên tách riêng} & \textbf{Hiệu quả cô lập}\\
         \midrule
-        PID (\texttt{CLONE\_NEWPID}) & Số hiệu tiến trình & Ứng dụng giữ PID 1, ẩn tiến trình máy chủ\\
-        Mount (\texttt{CLONE\_NEWNS}) & Bảng điểm gắn kết & Cây thư mục riêng, gắn kết không lan ra ngoài\\
-        UTS (\texttt{CLONE\_NEWUTS}) & Tên máy và tên miền & Mỗi container có hostname riêng\\
-        IPC (\texttt{CLONE\_NEWIPC}) & Hàng đợi, bộ nhớ chia sẻ, đèn hiệu & Tách đối tượng IPC khỏi máy chủ\\
-        User (\texttt{CLONE\_NEWUSER}) & Định danh UID và GID & Root trong container là \texttt{nobody} ngoài máy chủ\\
-        Network (\texttt{CLONE\_NEWNET}) & Giao diện, định tuyến, cổng & Mạng riêng ở chế độ cách ly hoặc cầu nối\\
+        PID - CLONE\_NEWPID & Số hiệu tiến trình & Ứng dụng giữ PID 1, ẩn tiến trình máy chủ\\
+        Mount - CLONE\_NEWNS & Bảng điểm gắn kết & Cây thư mục riêng, gắn kết không lan ra ngoài\\
+        UTS - CLONE\_NEWUTS & Tên máy và tên miền & Mỗi container có hostname riêng\\
+        IPC - CLONE\_NEWIPC & Hàng đợi, bộ nhớ chia sẻ, đèn hiệu & Tách đối tượng IPC khỏi máy chủ\\
+        User - CLONE\_NEWUSER & Định danh UID và GID & Root trong container là nobody ngoài máy chủ\\
+        Network - CLONE\_NEWNET & Giao diện, định tuyến, cổng & Mạng riêng ở chế độ cách ly hoặc cầu nối\\
         \bottomrule
     \end{tabularx}
 \end{table}
 
-Luồng thiết lập cô lập giải quyết trực tiếp bốn ràng buộc thực tế trên nhân thiết bị biên:
-\begin{itemize}[leftmargin=1.2cm]
-    \item \textbf{Dùng \texttt{chroot} thay cho \texttt{pivot\_root}:} Nhân \texttt{6.18.38-meson64} trên TV Box
-          trả \texttt{EPERM} khi gọi \texttt{pivot\_root} bên trong user namespace. Hệ thống sử dụng
-          \texttt{MS\_REC|MS\_PRIVATE} kết hợp \texttt{chroot}, tước \texttt{CAP\_SYS\_CHROOT} và chặn
-          \texttt{mount}, \texttt{umount2}, \texttt{pivot\_root} trong Seccomp-BPF.
-    \item \textbf{Ánh xạ một UID duy nhất (\texttt{0 -> 65534}):} Không cần cấu hình dải \texttt{subuid}/%
-          \texttt{subgid} trên máy chủ và ghi \texttt{deny} vào \texttt{setgroups}. Do đó các dịch vụ tự hạ
-          quyền lúc khởi động (như \texttt{nginx}, \texttt{mosquitto}) cần cấu hình chạy dưới UID~0 bên trong
-          container (vẫn tương ứng UID~65534 ngoài máy chủ).
-    \item \textbf{Gắn tệp đơn lẻ và khoá chỉ đọc qua \texttt{mount\_setattr}:} Trước khi gắn kết,
-          \texttt{bind\_target\_make()} tạo đích là thư mục hoặc tệp rỗng khớp loại nguồn. Khi bật
-          \texttt{--read-only} mà \texttt{MS\_REMOUNT} bị ext4 trong userns từ chối, chương trình tự động chuyển
-          sang lời gọi \texttt{mount\_setattr} (syscall 442) với cờ \texttt{MOUNT\_ATTR\_RDONLY}.
-    \item \textbf{Ánh xạ GID cho thiết bị phần cứng (\texttt{--device}):} Với nút thiết bị quyền \texttt{0660}
-          (như cổng nối tiếp hoặc thiết bị đầu vào), \texttt{gid\_map} tự ánh xạ GID~0 bên trong sang đúng GID
-          của thiết bị trên máy chủ mà không cần \texttt{chmod} trên máy chủ; nhiều thiết bị khác GID bị từ chối
-          rõ ràng, còn nút \texttt{0600 root:root} vẫn bị nhân trả \texttt{EACCES}.
+Quá trình thiết lập cô lập xử lý bốn ràng buộc thực tế trên nhân thiết bị biên:
+\begin{itemize}[leftmargin=1.2cm, nosep]
+    \item \textbf{Dùng chroot thay cho pivot\_root:} Do nhân 6.18.38-meson64 trả lỗi EPERM với pivot\_root
+          bên trong user namespace, hệ thống dùng MS\_PRIVATE kết hợp chroot, tước CAP\_SYS\_CHROOT và chặn
+          mount, umount2, pivot\_root trong bộ lọc Seccomp-BPF.
+    \item \textbf{Ánh xạ một UID duy nhất $0 \to 65534$:} Ghi deny vào setgroups nên không cần cấu hình dải
+          subuid và subgid trên máy chủ. Các dịch vụ tự hạ quyền như nginx hoặc mosquitto cần cấu hình chạy
+          dưới UID 0 trong container, vẫn tương ứng tài khoản không đặc quyền 65534 ngoài máy chủ.
+    \item \textbf{Gắn tệp đơn lẻ và khoá chỉ đọc:} Trước khi gắn kết, điểm đích được tạo khớp loại nguồn là
+          thư mục hoặc tệp rỗng. Khi bật chế độ chỉ đọc mà MS\_REMOUNT bị ext4 trong userns từ chối, công
+          cụ tự chuyển sang lời gọi mount\_setattr mã 442 với cờ MOUNT\_ATTR\_RDONLY.
+    \item \textbf{Ánh xạ GID cho thiết bị phần cứng:} Với nút thiết bị quyền 0660 như cổng nối tiếp, hệ
+          thống ánh xạ GID 0 bên trong sang đúng GID của thiết bị trên máy chủ; ghép nhiều thiết bị khác
+          GID sẽ bị từ chối rõ ràng, còn nút 0600 của root vẫn bị nhân trả EACCES.
 \end{itemize}
 
 \subsection{Kiểm soát tài nguyên}
 \label{sec:resources}
 
-Khối kiểm soát tài nguyên thao tác trực tiếp trên \texttt{/sys/fs/cgroup} \cite{cgroupv2}, kết hợp bốn giới hạn
-cứng truyền thống với hai cơ chế mềm \texttt{memory.high} và \texttt{cpu.weight} như Bảng~\ref{tab:cgroup_enforcer}
-và Công thức~\ref{eq:cpu_max}:
+Khối kiểm soát tài nguyên thao tác trực tiếp trên /sys/fs/cgroup \cite{cgroupv2}, kết hợp bốn giới hạn cứng
+và hai cơ chế điều tiết mềm như Bảng~\ref{tab:cgroup_enforcer} và Công thức~\ref{eq:cpu_max}:
 
 \begin{table}[htbp]
     \centering
@@ -659,13 +589,13 @@ và Công thức~\ref{eq:cpu_max}:
         \toprule
         \textbf{Tài nguyên} & \textbf{Cờ dòng lệnh} & \textbf{Tệp cgroup v2} & \textbf{Hành vi khi chạm ngưỡng}\\
         \midrule
-        RAM cứng & \texttt{--ram=64M} & \texttt{memory.max} & Kích hoạt OOM-killer dừng tiến trình vượt ngưỡng trong nhóm\\
-        RAM mềm & \texttt{--memory-high=48M} & \texttt{memory.high} & Điều tiết cấp phát khi chạm ngưỡng mềm trước khi buộc dừng\\
-        CPU cứng & \texttt{--cpu=20} & \texttt{cpu.max} (\SI{100}{\milli\second}) & Bộ lập lịch nhân chỉ cấp 20\% thời gian một nhân CPU\\
-        Trọng số CPU & \texttt{--cpu-weight=200} & \texttt{cpu.weight} & Phân bổ tỉ lệ ưu tiên CPU (1--10000) khi tranh chấp\\
-        Số tiến trình & \texttt{--pids=64} & \texttt{pids.max} & Lời gọi \texttt{fork} trả \texttt{EAGAIN}, chặn fork-bomb tức thì\\
-        Băng thông đĩa & \texttt{--io=1M} & \texttt{io.max} & Điều tiết tốc độ đọc ghi theo mã thiết bị khối eMMC\\
-        Dừng và dọn & \texttt{stop}, \texttt{rm} & \texttt{cgroup.kill} & Dừng đồng bộ mọi tiến trình con cháu rồi xoá thư mục\\
+        RAM cứng & -ram=64M & memory.max & Kích hoạt OOM-killer dừng tiến trình vượt ngưỡng trong nhóm\\
+        RAM mềm & -memory-high=48M & memory.high & Điều tiết cấp phát khi chạm ngưỡng mềm trước khi buộc dừng\\
+        CPU cứng & -cpu=20 & cpu.max chu kỳ \SI{100}{\milli\second} & Bộ lập lịch nhân chỉ cấp 20\% thời gian một nhân CPU\\
+        Trọng số CPU & -cpu-weight=200 & cpu.weight & Phân bổ tỉ lệ ưu tiên CPU 1 đến 10000 khi tranh chấp\\
+        Số tiến trình & -pids=64 & pids.max & Lời gọi fork trả EAGAIN, chặn fork-bomb tức thì\\
+        Băng thông đĩa & -io=1M & io.max & Điều tiết tốc độ đọc ghi theo mã thiết bị khối eMMC\\
+        Dừng và dọn & stop, rm & cgroup.kill & Dừng đồng bộ mọi tiến trình con cháu rồi xoá thư mục\\
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -676,28 +606,27 @@ và Công thức~\ref{eq:cpu_max}:
     \label{eq:cpu_max}
 \end{equation}
 
-Do ext4 trên TV Box không bật project quota ở nhân, khối này bổ sung hai cơ chế giám sát ở không gian người dùng:
-\begin{itemize}[leftmargin=1.2cm]
-    \item \textbf{Giám sát dung lượng đĩa (\texttt{disk.c}):} Duyệt cây thư mục bằng \texttt{nftw()} với cờ
-          \texttt{FTW\_PHYS|FTW\_MOUNT} kèm bảng băm \texttt{inode} chống đếm trùng liên kết cứng BusyBox. Mỗi
-          chu kỳ $T = \SI{1}{\second}$, chương trình trừ đi mốc ban đầu kết hợp trần \texttt{RLIMIT\_FSIZE}; nếu
-          vượt ngưỡng thì ghi \texttt{1} vào \texttt{cgroup.kill} và đặt cờ \texttt{disk\_exceeded}. Cận trên
-          sai số theo tốc độ ghi $r$ và thời gian duyệt $t_{\text{đo}}$ là:
+Do ext4 trên TV Box chưa hỗ trợ project quota ở nhân, hệ thống bổ sung hai cơ chế giám sát ở không gian
+người dùng:
+\begin{itemize}[leftmargin=1.2cm, nosep]
+    \item \textbf{Giám sát dung lượng đĩa:} Định kỳ mỗi $T = \SI{1}{\second}$, chương trình duyệt rootfs
+          bằng nftw kèm cờ FTW\_PHYS và bảng băm inode để không đếm trùng liên kết cứng BusyBox. Khi phần
+          dung lượng tăng thêm vượt ngưỡng, tiến trình bị dừng qua cgroup.kill; cận trên sai số theo tốc độ
+          ghi $r$ và thời gian duyệt $t_{\text{đo}}$ là:
           \begin{equation}
               \Delta D \lesssim r \cdot T + r \cdot t_{\text{đo}},
               \label{eq:disk_overshoot}
           \end{equation}
-          khớp sát với sai số thực đo ở Chương~4.
-    \item \textbf{Kiểm tra sức khoẻ định kỳ (\texttt{--health-cmd}):} Chạy lệnh kiểm tra mỗi \SI{5}{\second}
-          bằng \texttt{fork}+\texttt{execvp} không qua shell (giới hạn thời gian \SI{10}{\second}); nếu trả mã
-          khác 0 thì ghi nhận lỗi sức khoẻ và dừng nhóm cgroup.
+          phù hợp với kết quả thực đo ở Chương~4.
+    \item \textbf{Kiểm tra sức khoẻ định kỳ:} Chạy lệnh kiểm tra mỗi \SI{5}{\second} bằng fork và execvp
+          không qua shell với thời gian chờ tối đa \SI{10}{\second}; nếu trả mã lỗi khác 0 thì dừng nhóm
+          cgroup.
 \end{itemize}
 
 \subsection{Bảo vệ lời gọi hệ thống}
 \label{sec:security}
 
-Khối bảo vệ lời gọi hệ thống trong \texttt{seccomp.c} cùng các cơ chế cô lập ở trên tạo thành bốn lớp phòng thủ
-xếp chồng độc lập như Bảng~\ref{tab:layers}:
+Khối bảo vệ kết hợp bốn lớp phòng thủ xếp chồng độc lập quanh tiến trình container như Bảng~\ref{tab:layers}:
 
 \begin{table}[htbp]
     \centering
@@ -708,7 +637,7 @@ xếp chồng độc lập như Bảng~\ref{tab:layers}:
         \toprule
         \textbf{Lớp} & \textbf{Cơ chế thực hiện} & \textbf{Mục tiêu ngăn chặn}\\
         \midrule
-        L1 & Mount namespace và \texttt{chroot} & Ứng dụng chỉ thấy cây thư mục của riêng container\\
+        L1 & Mount namespace và chroot & Ứng dụng chỉ thấy cây thư mục của riêng container\\
         L2 & User namespace một UID & Root trong container không có quyền trên tệp máy chủ\\
         L3 & Tước quyền capabilities \cite{capabilities} & Tước quyền gắn kết, nạp mô-đun, đổi đồng hồ hệ thống\\
         L4 & Bộ lọc Seccomp-BPF \cite{seccomp} & Từ chối lời gọi hệ thống nguy hiểm ngay tại ranh giới nhân\\
@@ -716,44 +645,32 @@ xếp chồng độc lập như Bảng~\ref{tab:layers}:
     \end{tabularx}
 \end{table}
 
-\begin{itemize}[leftmargin=1.2cm]
-    \item \textbf{Tước quyền capabilities:} Xoá toàn bộ tập quyền kế thừa và tập quyền giới hạn, chỉ giữ hai
-          quyền mạng tối thiểu là \texttt{CAP\_NET\_RAW} và \texttt{CAP\_NET\_BIND\_SERVICE} để hoạt động trong
-          không gian tên mạng riêng.
-    \item \textbf{Kiến trúc Seccomp-BPF một bảng dùng chung cho năm CPU:} Bộ lọc viết trực tiếp bằng mảng lệnh
-          BPF thuần (không phụ thuộc \texttt{libseccomp}). Một bảng tên duy nhất \texttt{sc\_names[]} gồm
-          \textbf{310} mục trong \texttt{seccomp.c} ánh xạ tên syscall sang hằng số \texttt{\_\_NR\_*} thông qua
-          chỉ thị tiền xử lý \texttt{\#ifdef}; khi biên dịch cho \texttt{x86\_64}, \texttt{aarch64},
-          \texttt{arm}, \texttt{riscv64} hay \texttt{i386}, các syscall không tồn tại trên kiến trúc đó tự động
-          được bỏ qua. Nhờ vậy toàn bộ ba chế độ lọc đều dùng chung một nguồn sự thật duy nhất:
-          \begin{itemize}[leftmargin=0.75cm]
-              \item \emph{Chế độ mặc định (\texttt{deny\_list[]}):} Kiểm tra mã kiến trúc \texttt{AUDIT\_ARCH}
-                    rồi chặn \textbf{21} syscall nguy hiểm (trả \texttt{EPERM}) gồm \texttt{mount},
-                    \texttt{umount2}, \texttt{pivot\_root}, \texttt{reboot}, \texttt{kexec\_load},
-                    \texttt{kexec\_file\_load}, \texttt{init\_module}, \texttt{finit\_module},
-                    \texttt{delete\_module}, \texttt{ptrace}, \texttt{clock\_settime}, \texttt{clock\_adjtime},
-                    \texttt{settimeofday}, \texttt{bpf}, \texttt{perf\_event\_open}, \texttt{fanotify\_init},
-                    \texttt{open\_by\_handle\_at}, \texttt{name\_to\_handle\_at}, \texttt{keyctl},
-                    \texttt{add\_key} và \texttt{request\_key}.
-              \item \emph{Chế độ nghiêm ngặt (\texttt{strict\_list[]}):} Chỉ cho phép \textbf{234} tên syscall
-                    trong danh sách, mọi lời gọi khác nhận \texttt{EPERM} (chặn toàn bộ nhóm nguy hiểm nêu trên
-                    bằng cách không đưa vào danh sách; hiện vẫn cho phép \texttt{unshare}, \texttt{clone},
-                    \texttt{clone3} và \texttt{setns}).
-              \item \emph{Hồ sơ OCI JSON:} Nạp tệp chuẩn OCI (chép tạm vào \texttt{/dev/.mc-seccomp.json} trước
-                    \texttt{chroot}) và tra cứu tên syscall qua chính bảng \texttt{sc\_names[]} (chưa kiểm tra
-                    điều kiện trên mảng đối số).
+\begin{itemize}[leftmargin=1.2cm, nosep]
+    \item \textbf{Tước quyền capabilities:} Lược bỏ toàn bộ quyền thừa, chỉ giữ hai quyền mạng tối thiểu là
+          CAP\_NET\_RAW và CAP\_NET\_BIND\_SERVICE.
+    \item \textbf{Bộ lọc Seccomp-BPF dùng chung cho năm CPU:} Bộ lọc viết bằng mảng lệnh BPF thuần, không phụ
+          thuộc libseccomp. Một bảng tên sc\_names[] gồm 310 mục ánh xạ tên lời gọi hệ thống sang hằng số
+          của từng kiến trúc CPU qua tiền xử lý \#ifdef, phục vụ đồng nhất cả ba chế độ:
+          \begin{itemize}[leftmargin=0.75cm, nosep]
+              \item Chế độ mặc định chặn 21 lời gọi nguy hiểm với mã lỗi EPERM gồm mount, umount2,
+                    pivot\_root, reboot, kexec\_load, kexec\_file\_load, init\_module, finit\_module,
+                    delete\_module, ptrace, clock\_settime, clock\_adjtime, settimeofday, bpf,
+                    perf\_event\_open, fanotify\_init, open\_by\_handle\_at, name\_to\_handle\_at, keyctl,
+                    add\_key và request\_key.
+              \item Chế độ nghiêm ngặt chỉ cho phép 234 tên lời gọi trong danh sách và từ chối phần còn lại
+                    bằng EPERM; hiện vẫn giữ unshare, clone, clone3 và setns.
+              \item Hồ sơ OCI JSON nạp từ tệp cấu hình và tra cứu qua chính bảng sc\_names[]; chưa hỗ trợ
+                    điều kiện lọc trên đối số.
           \end{itemize}
-    \item \textbf{Trình tự nạp bắt buộc:} Chương trình luôn gọi \texttt{prctl(PR\_SET\_NO\_NEW\_PRIVS, 1)} trước
-          \texttt{prctl(PR\_SET\_SECCOMP, ...)} để thoả điều kiện nạp bộ lọc và chặn leo thang qua tệp
-          \texttt{setuid}; bước này đặt ngay trước \texttt{execvp} vì bộ lọc đã nạp không thể gỡ bỏ.
+    \item \textbf{Trình tự nạp bắt buộc:} Chương trình bật PR\_SET\_NO\_NEW\_PRIVS trước khi nạp bộ lọc
+          Seccomp-BPF ngay trước lệnh execvp vì bộ lọc sau khi nạp không thể gỡ bỏ.
 \end{itemize}
 
 \subsection{Thiết lập mạng}
 \label{sec:network}
 
-Khối mạng trong \texttt{bridge.c} hỗ trợ ba chế độ kết nối gồm \texttt{host} (dùng chung mạng máy chủ, tốc độ
-tối đa nhưng không tách cổng), \texttt{isolated} (cắt hoàn toàn mạng ngoài, chỉ bật giao diện nội bộ \texttt{lo}
-\texttt{127.0.0.1}) và \texttt{bridge} (dựng cầu nối riêng \texttt{mcbr0}) theo kiến trúc ở Hình~\ref{fig:network}.
+Khối mạng hỗ trợ ba chế độ gồm host dùng chung mạng máy chủ, isolated chỉ bật giao diện nội bộ 127.0.0.1 và
+bridge dựng cầu nối ảo mcbr0 như Hình~\ref{fig:network}.
 
 \begin{figure}[htbp]
     \centering
@@ -779,32 +696,25 @@ tối đa nhưng không tách cổng), \texttt{isolated} (cắt hoàn toàn mạ
     \label{fig:network}
 \end{figure}
 
-Có thể hình dung cầu nối \texttt{mcbr0} như \emph{bàn lễ tân một toà nhà}: mỗi container là một phòng mang số
-nội bộ riêng (\texttt{10.88.0.x}); khi gọi ra ngoài, lễ tân đổi số người gửi sang số tổng đài toà nhà
-(\texttt{MASQUERADE}); khi khách từ ngoài (hoặc từ chính máy chủ qua \texttt{127.0.0.1}) gọi tới cổng đã mở,
-lễ tân nối máy vào đúng phòng (\texttt{DNAT} kèm \texttt{route\_localnet}). Cụ thể gồm bốn bước:
-\begin{itemize}[leftmargin=1.2cm]
-    \item \textbf{Dựng cầu nối \texttt{mcbr0} và cặp \texttt{veth}:} Tạo giao diện phần mềm \texttt{mcbr0} mang
-          IP \texttt{10.88.0.1}, chọn IP rảnh trong dải \texttt{10.88.0.2--254}, nối một đầu \texttt{veth} vào
-          cầu và đẩy đầu còn lại vào network namespace của container.
-    \item \textbf{NAT ra mạng ngoài:} Bật \texttt{ip\_forward} theo giao diện ra Internet đọc từ tệp
-          \texttt{/proc/net/route}, cài luật \texttt{iptables MASQUERADE} để gói tin đi ra và quay về đúng
+Chế độ bridge cấp địa chỉ nội bộ trong dải 10.88.0.x cho từng container và thực hiện bốn bước thiết lập:
+\begin{itemize}[leftmargin=1.2cm, nosep]
+    \item \textbf{Dựng cầu nối và cặp veth:} Tạo mcbr0 mang IP 10.88.0.1, chọn một IP rảnh trong dải
+          10.88.0.2 đến 254, nối một đầu veth vào cầu và chuyển đầu còn lại vào network namespace của
           container.
-    \item \textbf{Mở cổng từ mạng ngoài và từ \texttt{127.0.0.1}:} Cài đủ ba thành phần gồm \texttt{DNAT} ở
-          nhánh \texttt{PREROUTING} (đón kết nối từ LAN), \texttt{DNAT} ở nhánh \texttt{OUTPUT} (đón kết nối từ
-          chính máy chủ) và bật \texttt{route\_localnet=1} trên \texttt{mcbr0} kèm \texttt{MASQUERADE 127/8} để
-          truy cập vòng lặp \texttt{127.0.0.1} quay về đúng đích.
-    \item \textbf{Tự cấu hình bên trong bằng \texttt{ioctl}:} Tiến trình con nhận tham số mạng qua ống
-          \texttt{go} rồi gọi thẳng \texttt{ioctl()} đổi tên \texttt{eth0}, gán IP, đặt cổng mặc định và bật
-          \texttt{lo} mà không cần cài \texttt{iproute2} trong image; đồng thời gắn đè \texttt{/etc/hosts} chứa
-          tên và IP các container trên \texttt{mcbr0}.
+    \item \textbf{NAT ra mạng ngoài:} Bật ip\_forward theo giao diện ra Internet đọc từ /proc/net/route và
+          cài luật iptables MASQUERADE.
+    \item \textbf{Ánh xạ cổng:} Cài DNAT ở PREROUTING cho kết nối từ mạng ngoài, DNAT ở OUTPUT cho kết nối
+          từ máy chủ và bật route\_localnet trên mcbr0 kèm MASQUERADE dải 127/8 để truy cập qua 127.0.0.1.
+    \item \textbf{Cấu hình trong container bằng ioctl:} Tiến trình con nhận tham số qua ống go rồi gọi
+          ioctl đổi tên eth0, gán IP, đặt cổng mặc định, bật lo không cần iproute2 và gắn đè /etc/hosts
+          chứa tên các container trên mcbr0.
 \end{itemize}
 
 \subsection{Kho image}
 \label{sec:images}
 
-Khối kho image (\texttt{img.c}, \texttt{pull.c}, \texttt{registry.c}, \texttt{layer.c}, \texttt{build.c}) quản
-lý kho cục bộ, tải ảnh từ kho OCI như Hình~\ref{fig:pull} và dựng ảnh từ \texttt{Dockerfile}:
+Khối kho image quản lý lưu trữ cục bộ, tải ảnh từ kho OCI như Hình~\ref{fig:pull} và dựng ảnh từ
+Dockerfile.
 
 \begin{figure}[H]
     \centering
@@ -824,47 +734,16 @@ lý kho cục bộ, tải ảnh từ kho OCI như Hình~\ref{fig:pull} và dựn
     \label{fig:pull}
 \end{figure}
 
-\begin{itemize}[leftmargin=1.2cm]
-    \item \textbf{Kho cục bộ gộp sẵn thay cho OverlayFS:} Lưu mỗi image thành một cây rootfs hoàn chỉnh dưới
-          \texttt{/var/lib/minicontainer/images/<tên>/} kèm tệp siêu dữ liệu, biến môi trường và thư mục làm
-          việc. Khi chạy chỉ cần \texttt{chroot} trực tiếp mà không tốn RAM gắn lớp phủ, đổi lại tốn thêm đĩa
-          khi nhiều image chung nền.
-    \item \textbf{Tải nối tiếp và xác thực SHA-256 (\texttt{pull}):} Hỗ trợ tải gói rootfs nén từ URL hoặc kho
-          OCI (Docker Hub), đặt khoá tệp chống ghi đè, kiểm soát ngưỡng tốc độ \texttt{curl} tối thiểu
-          \SI{1}{\kilo\byte/\second} trong \SI{60}{\second} (tự nối tải tối đa 4 lần), kiểm tra mã băm SHA-256
-          rồi đổi tên nguyên tử đưa vào kho.
-    \item \textbf{Chống bom nén khi giải nén lớp:} Áp trần tối đa 200.000 mục và \SI{4}{GiB}, xử lý tệp đánh dấu
-          xoá \texttt{.wh.} và từ chối mọi nút thiết bị lạ hoặc đường dẫn thoát gốc.
-    \item \textbf{Dựng \texttt{Dockerfile} và danh mục 16 ứng dụng:} Lệnh \texttt{build} hỗ trợ 8 chỉ thị phổ
-          biến (\texttt{FROM}, \texttt{COPY}, \texttt{RUN}, \texttt{ENV}, \texttt{WORKDIR}, \texttt{EXPOSE},
-          \texttt{CMD}, \texttt{ENTRYPOINT}) chạy trong mount namespace riêng, dùng băm FNV-1a lưu đệm từng
-          bước và ghi nhận tệp thay đổi phục vụ \texttt{ship}. Danh mục \texttt{apps.json} gồm 16 image chia năm
-          nhóm kèm mức RAM gợi ý cho TV Box.
+\begin{itemize}[leftmargin=1.2cm, nosep]
+    \item \textbf{Kho cục bộ gộp sẵn:} Mỗi image lưu thành một thư mục rootfs hoàn chỉnh dưới
+          /var/lib/minicontainer/images/ kèm siêu dữ liệu và cấu hình. Khi chạy chỉ cần chroot trực tiếp,
+          tránh tốn RAM gắn lớp phủ OverlayFS nhưng tốn thêm đĩa khi nhiều image chung nền.
+    \item \textbf{Tải nối tiếp và kiểm SHA-256:} Hỗ trợ tải từ URL hoặc kho OCI, đặt khoá tệp chống ghi
+          đè, kiểm soát tốc độ curl tối thiểu \SI{1}{\kilo\byte/\second} trong \SI{60}{\second} với tối đa
+          4 lần tự nối tải và xác thực SHA-256 trước khi đổi tên nguyên tử vào kho.
+    \item \textbf{Giải nén an toàn:} Áp giới hạn tối đa 200.000 mục và \SI{4}{GiB} để chống bom nén, xử lý
+          tệp đánh dấu xoá .wh. và từ chối nút thiết bị lạ hoặc đường dẫn vượt gốc.
+    \item \textbf{Dựng Dockerfile và danh mục 16 ứng dụng:} Hỗ trợ 8 chỉ thị gồm FROM, COPY, RUN, ENV,
+          WORKDIR, EXPOSE, CMD và ENTRYPOINT trong mount namespace riêng, lưu đệm từng bước và ghi nhận tệp
+          thay đổi cho lệnh ship; danh mục apps.json cung cấp 16 image chia năm nhóm kèm mức RAM gợi ý.
 \end{itemize}
-
-\section{Tổng hợp các quyết định kiến trúc cốt lõi}
-\label{sec:arch_decisions}
-
-Bảng~\ref{tab:arch_decisions} tóm tắt bốn lựa chọn đánh đổi kiến trúc quan trọng nhất của toàn bộ hệ thống, gắn
-trực tiếp với ràng buộc phần cứng TV Box S905W (\SI{1.8}{\giga\byte} RAM, 0 Swap, nhân \texttt{6.18.38-meson64})
-để làm cơ sở đối chiếu với các kết quả thực đo ở Chương~4.
-
-\begin{table}[htbp]
-    \centering
-    \caption{Tổng hợp các quyết định đánh đổi kiến trúc cốt lõi}
-    \label{tab:arch_decisions}
-    \small
-    \begin{tabularx}{\textwidth}{@{}L{4.0cm}Z@{}}
-        \toprule
-        \textbf{Quyết định kiến trúc} & \textbf{Lý do kỹ thuật và đánh đổi}\\
-        \midrule
-        Chọn \texttt{chroot} thay vì \texttt{pivot\_root} & Nhân TV Box trả \texttt{EPERM} cho \texttt{pivot\_root} trong userns; kết hợp \texttt{MS\_PRIVATE} + \texttt{chroot} + tước \texttt{CAP\_SYS\_CHROOT} + Seccomp chặn \texttt{mount}/\texttt{umount2}/\texttt{pivot\_root} vẫn bảo đảm chống thoát gốc\\
-        \addlinespace[2pt]
-        Chọn rootfs gộp sẵn thay vì \texttt{OverlayFS} & Tránh tốn RAM gắn lớp phủ và ổn định trên mọi phân vùng ext4 của thiết bị 0 Swap; đánh đổi tốn thêm dung lượng đĩa khi nhiều image dùng chung lớp nền\\
-        \addlinespace[2pt]
-        Chọn BPF thuần + 1 bảng \texttt{sc\_names[]} thay vì \texttt{libseccomp} & Không kéo thư viện phụ thuộc ngoài khi biên dịch tĩnh \texttt{musl} cho 4 CPU, giữ tệp nhị phân dưới \SI{360}{KiB}; một bảng 310 mục dùng chung 5 CPU giúp bảo trì tại một nguồn duy nhất\\
-        \addlinespace[2pt]
-        Chọn giám sát ngắn hạn thay vì dịch vụ nền & Trả mức RAM rảnh về \SI{0}{\mega\byte} (so với \SI{213}{\mega\byte} của Docker) và rút ngắn khởi động lạnh xuống \SI{63}{\milli\second}; đánh đổi container không tự bật lại sau khi khởi động lại máy nếu không cấu hình \texttt{systemd}\\
-        \bottomrule
-    \end{tabularx}
-\end{table}

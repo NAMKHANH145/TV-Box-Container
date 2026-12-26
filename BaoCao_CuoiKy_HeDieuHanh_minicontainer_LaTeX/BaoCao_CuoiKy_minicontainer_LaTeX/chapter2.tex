@@ -45,19 +45,18 @@ mục ext4 project quota.
     \end{tabularx}
 \end{table}
 
-\begin{note}[Hiểu nhanh ba điểm nghẽn phần cứng của TV Box]
+Ba điểm nghẽn phần cứng chính của TV Box được tóm tắt như sau:
 \begin{itemize}[leftmargin=1.1cm, nosep]
-    \item \textbf{Không có swap (0 byte):} Khi RAM đầy, máy không có ``vùng chứa tràn'' trên ổ đĩa như
-          máy tính thường. Nhân Linux buộc phải gọi OOM-killer dừng ngay tiến trình ngốn bộ nhớ, nên dịch vụ
-          nền thường trực cỡ hàng trăm MB là rất tốn kém.
-    \item \textbf{Chỉ bật cgroup v2:} Tương tự việc toà nhà chỉ lắp một loại công tơ điện thế hệ mới, công
-          cụ phải làm việc trực tiếp theo chuẩn \texttt{/sys/fs/cgroup} của v2 chứ không dùng được cách cấu
-          hình phân tách cũ của v1.
-    \item \textbf{Thiếu ext4 project quota:} Nhân không tự chặn dung lượng theo từng thư mục như hạn mức ổ
-          cứng đám mây, nên công cụ phải tự quét dung lượng rootfs định kỳ ở không gian người dùng kết hợp
-          chế độ gắn chỉ đọc để bảo vệ chip nhớ eMMC.
+    \item \textbf{Không có swap, dung lượng 0 byte:} Khi RAM đầy, hệ thống không có phân vùng hoặc tệp hoán
+          đổi trên đĩa. Nhân Linux kích hoạt OOM-killer dừng ngay tiến trình tiêu thụ bộ nhớ lớn, do đó dịch
+          vụ nền thường trực cỡ hàng trăm MB gây tốn kém đáng kể.
+    \item \textbf{Chỉ bật cgroup v2:} Nhân chỉ cung cấp giao diện cgroup v2 tại /sys/fs/cgroup, nên công
+          cụ phải làm việc trực tiếp với cấu trúc cây phân cấp thống nhất của v2 thay cho các cây tách rời
+          của v1.
+    \item \textbf{Thiếu ext4 project quota:} Nhân không hỗ trợ giới hạn dung lượng theo từng thư mục, nên
+          công cụ phải tự quét dung lượng rootfs định kỳ ở không gian người dùng kết hợp chế độ gắn chỉ đọc
+          để bảo vệ bộ nhớ eMMC.
 \end{itemize}
-\end{note}
 
 \section{Chi phí của Docker trên thiết bị}
 
@@ -118,44 +117,24 @@ chạy mức thấp nhưng tự quản lý được vòng đời và image mà k
 
 \section{Hệ thống tệp gốc và hỗ trợ image}
 
-Giống như Docker tách riêng cây thư mục cho mỗi container thông qua lớp phủ OverlayFS, minicontainer
-không cho ứng dụng chạy trực tiếp trên thư mục gốc của máy chủ mà cấp cho mỗi container một hệ thống
-tệp gốc tách biệt. Thiết kế này xuất phát từ bốn lý do:
-\begin{itemize}[leftmargin=1.2cm]
-    \item \textbf{Bảo vệ hệ thống tệp máy chủ:} Nếu dùng chung thư mục gốc với hệ điều hành Armbian trên TV Box,
-          tiến trình trong container có thể đọc hoặc ghi đè lên các tệp cấu hình, nhật ký và thư viện hệ
-          thống, làm ảnh hưởng đến toàn thiết bị.
-    \item \textbf{Tránh xung đột phiên bản thư viện:} Các ứng dụng yêu cầu môi trường phụ thuộc khác nhau
-          như Python kèm PyTorch dùng glibc, dịch vụ nhẹ dùng Alpine với musl, hay các phiên bản Node.js và
-          Java riêng biệt. Do không thể cài đồng thời các bộ thư viện xung đột vào cùng một thư mục gốc của
-          máy chủ, việc tách rootfs riêng giúp mỗi container mang theo đúng bộ thư viện tương thích của mình.
-    \item \textbf{Kiểm soát quyền ghi và dung lượng đĩa trên thiết bị nhúng:} Trên TV Box dùng eMMC và thiếu ext4
-          project quota, việc tách rootfs riêng cho phép gắn lại thư mục gốc từng container ở chế độ chỉ
-          đọc để giảm hao mòn flash và đo phần dung lượng tăng thêm của riêng container mà không ảnh hưởng
-          tới phân vùng gốc máy chủ.
-    \item \textbf{Hỗ trợ chuyển đổi đa kiến trúc CPU:} Khi rootfs của container tách bạch khỏi hệ điều hành máy chủ,
-          công cụ có thể tách phần nền theo từng loại CPU và giữ nguyên phần tệp ứng dụng khi đóng gói
-          chuyển sang máy có vi xử lý khác.
+Mỗi container sử dụng một hệ thống tệp gốc riêng tách biệt với thư mục gốc máy chủ nhằm đáp ứng bốn yêu
+cầu:
+\begin{itemize}[leftmargin=1.2cm, nosep]
+    \item \textbf{Bảo vệ máy chủ:} Ngăn tiến trình trong container đọc hoặc ghi đè tệp cấu hình, nhật ký và
+          thư viện của hệ điều hành gốc.
+    \item \textbf{Tránh xung đột thư viện:} Cho phép mỗi dịch vụ mang bộ thư viện riêng như glibc, musl hoặc
+          các phiên bản Node.js và Java khác nhau.
+    \item \textbf{Kiểm soát ghi và dung lượng:} Hỗ trợ gắn chỉ đọc từng container để giảm hao mòn eMMC và đo
+          phần dung lượng tăng thêm mà không phụ thuộc ext4 project quota.
+    \item \textbf{Chuyển đổi đa kiến trúc:} Tách bạch phần nền theo CPU với phần tệp ứng dụng khi đóng gói
+          sang máy khác vi xử lý.
 \end{itemize}
 
-Sau khi xác định mỗi container cần một rootfs riêng, vấn đề tiếp theo là lựa chọn nguồn cung cấp rootfs. Ở
-giai đoạn đầu, minicontainer sử dụng các thư mục rootfs do nhóm tự tạo bằng Buildroot \cite{buildroot} có
-kích thước từ \SI{1.3}{\mega\byte} đến \SI{22.2}{\mega\byte}. Tuy gọn nhẹ và không cần kết nối mạng,
-cách này bộc lộ ba hạn chế khi triển khai thực tế:
-\begin{itemize}[leftmargin=1.2cm]
-    \item Phần lớn phần mềm phổ biến đã có sẵn dạng image trên Docker Hub nên việc tự biên dịch lại từng gói
-          bằng Buildroot rất tốn thời gian.
-    \item Nhiều thư viện Python như PyTorch hay TensorFlow chỉ phát hành gói biên dịch sẵn cho glibc, không
-          hỗ trợ musl nên khó tích hợp vào môi trường Buildroot tối giản.
-    \item Người dùng phổ thông không quen cấu hình và xây dựng rootfs bằng Buildroot.
-\end{itemize}
-
-Về bản chất, mỗi image OCI trên kho trực tuyến chính là một cây thư mục rootfs của một bản phân phối
-Linux chia thành nhiều lớp nén kèm tệp cấu hình ghi lệnh mặc định và biến môi trường. Bản thân image không
-mang nhân hệ điều hành mà dùng chung nhân của thiết bị. Nhóm chọn hỗ trợ đồng thời cả hai nguồn rootfs: thư
-mục rootfs trực tiếp cho môi trường ngoại tuyến hoặc tối giản và image OCI cho nhu cầu chạy phần mềm có sẵn,
-kèm danh mục chọn lọc các image đã kiểm thử cùng mức RAM khuyến nghị để hạn chế rủi ro chọn nhầm gói quá
-nặng như trình bày ở Mục~\ref{sec:images}.
+Về nguồn cung cấp, rootfs tự tạo bằng Buildroot \cite{buildroot} kích thước \SI{1.3}{\mega\byte} đến
+\SI{22.2}{\mega\byte} phù hợp ngoại tuyến nhưng mất thời gian biên dịch lại phần mềm sẵn có trên Docker Hub
+và thiếu hỗ trợ glibc cho nhiều thư viện Python. Do đó, hệ thống hỗ trợ đồng thời cả thư mục rootfs trực
+tiếp lẫn image chuẩn OCI gồm nhiều lớp nén dùng chung nhân máy chủ, kèm danh mục các image đã kiểm thử như
+trình bày ở Mục~\ref{sec:images}.
 
 \section{Yêu cầu thiết kế}
 

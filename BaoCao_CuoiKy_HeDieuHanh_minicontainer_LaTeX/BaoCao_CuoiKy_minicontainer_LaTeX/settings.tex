@@ -1,5 +1,5 @@
 % =========================================================
-% settings.tex — cấu hình chung cho báo cáo
+% settings.tex - cấu hình chung cho báo cáo
 % Biên dịch được bằng pdfLaTeX (Overleaf mặc định) hoặc XeLaTeX.
 % =========================================================
 
@@ -22,8 +22,11 @@
     \usepackage{fontspec}
     \setmainfont{TeX Gyre Termes}
     \setsansfont{TeX Gyre Heros}[Scale=0.92]
-    \setmonofont{DejaVu Sans Mono}[Scale=0.82]
+    \setmonofont{TeX Gyre Termes}
 \fi
+
+% URL dung cung font voi van ban thuong
+\AtBeginDocument{\urlstyle{same}}
 
 % Đặt lại tên tiếng Việt (an toàn với cả hai engine)
 \AtBeginDocument{%
@@ -93,13 +96,13 @@
 \definecolor{sami4}{RGB}{54, 117, 23}
 \definecolor{sami5}{RGB}{236, 135, 14}
 
-\newcommand{\maincolorit}[1]{{\color{maincolor}\textit{#1}}}
+\newcommand{\maincolorit}[1]{{\color{maincolor}#1}}
 \newcommand{\maincolorbf}[1]{{\color{maincolor}\textbf{#1}}}
 \newcommand{\maincolor}[1]{{\color{maincolor} #1}}
 \newcommand{\red}[1]{{\color{red} #1}}
 
 % Ô "cần điền" (hiện chữ đỏ in nghiêng)
-\newcommand{\fillin}[1]{\textcolor{red}{\textit{[#1]}}}
+\newcommand{\fillin}[1]{\textcolor{red}{[#1]}}
 
 % ---------- Đơn vị, in đậm trong math ----------
 \usepackage{siunitx}
@@ -125,9 +128,9 @@
 \lstdefinestyle{cstyle}{
     language=C,
     backgroundcolor=\color{codebg},
-    basicstyle=\ttfamily\small,
+    basicstyle=\small,
     keywordstyle=\color{codekw}\bfseries,
-    commentstyle=\color{codecomment}\itshape,
+    commentstyle=\color{codecomment},
     stringstyle=\color{codestr},
     numbers=left, numberstyle=\tiny\color{codecomment}, numbersep=6pt,
     frame=leftline, rulecolor=\color{maincolor}, framerule=1.5pt,
@@ -141,9 +144,9 @@
 \lstdefinestyle{shstyle}{
     language=bash,
     backgroundcolor=\color{codebg},
-    basicstyle=\ttfamily\small,
+    basicstyle=\small,
     keywordstyle=\color{codekw},
-    commentstyle=\color{codecomment}\itshape,
+    commentstyle=\color{codecomment},
     stringstyle=\color{codestr},
     frame=leftline, rulecolor=\color{sami2}, framerule=1.5pt,
     xleftmargin=1em, framexleftmargin=0.6em,
@@ -153,7 +156,7 @@
 }
 \lstset{style=cstyle}
 \renewcommand{\lstlistingname}{Đoạn mã}
-\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\code}[1]{#1}
 
 % ---------- TikZ / đồ thị ----------
 \usepackage{tikz}
@@ -172,17 +175,6 @@
         boxed title style={colback=maincolor, outer arc=0pt, arc=0pt, top=1pt, bottom=1pt},
         fonttitle=\bfseries
     }
-}
-
-% Hộp "Ghi chú" dùng trong báo cáo
-\newtcolorbox{note}[1][Ghi chú]{
-    enhanced, breakable, sharp corners,
-    colback=maincolor!5!white, colframe=maincolor,
-    boxrule=0pt, leftrule=3pt,
-    left=6pt, right=6pt, top=4pt, bottom=4pt,
-    title=#1, coltitle=maincolor, fonttitle=\bfseries,
-    colbacktitle=maincolor!5!white, titlerule=0pt,
-    before skip=8pt, after skip=8pt
 }
 
 % Hộp "Bài học" (liên hệ lý thuyết HĐH)
